@@ -677,6 +677,25 @@ void cpu_gehrd(rocblas_int n,
                T* work,
                rocblas_int lwork);
 
+// cpu_geev: T is the matrix/eigenvector element type; S is the real scalar type.
+// For real T: Wr and Wi are T*, for complex T: Wr is T* (holds complex W) and Wi is null.
+template <typename T, typename S>
+void cpu_geev(rocblas_evect jobvl,
+              rocblas_evect jobvr,
+              rocblas_int n,
+              T* A,
+              rocblas_int lda,
+              S* Wr,
+              S* Wi,
+              T* VL,
+              rocblas_int ldvl,
+              T* VR,
+              rocblas_int ldvr,
+              T* work,
+              rocblas_int lwork,
+              S* rwork,
+              rocblas_int* info);
+
 template <typename T, typename S>
 void cpu_sbev_hbev(rocblas_evect evect,
                    rocblas_fill uplo,

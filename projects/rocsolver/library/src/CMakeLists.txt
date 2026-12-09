@@ -173,6 +173,8 @@ set(rocsolver_lapack_source
   lapack/roclapack_gehrd.cpp
   lapack/roclapack_gehrd_batched.cpp
   lapack/roclapack_gehrd_strided_batched.cpp
+  #### General Non-Symmetric Eigensolver (prototype) ####
+  lapack/roclapack_geev.cpp
   #### Singular Value Decomposition ####
   ######################################
   #- classic
@@ -534,6 +536,14 @@ if(ROCSOLVER_ENABLE_HESSENBERG)
 endif()
 if(ROCSOLVER_ENABLE_XXGHR)
   target_compile_definitions(rocsolver PRIVATE ROCSOLVER_ENABLE_XXGHR)
+endif()
+if(ROCSOLVER_ENABLE_GEEV)
+  find_package(LAPACK 3.7 REQUIRED)
+  target_compile_definitions(rocsolver PRIVATE ROCSOLVER_ENABLE_GEEV)
+  target_link_libraries(rocsolver PRIVATE ${LAPACK_LIBRARIES})
+  if(LAPACK_LINKER_FLAGS)
+    target_link_options(rocsolver PRIVATE ${LAPACK_LINKER_FLAGS})
+  endif()
 endif()
 
 target_compile_definitions(rocsolver PRIVATE

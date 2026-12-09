@@ -3044,6 +3044,64 @@ void dbdsvdx_(char* uplo,
               int* iwork,
               int* info);
 
+// geev
+void sgeev_(char* jobvl,
+            char* jobvr,
+            int* n,
+            float* A,
+            int* lda,
+            float* wr,
+            float* wi,
+            float* VL,
+            int* ldvl,
+            float* VR,
+            int* ldvr,
+            float* work,
+            int* lwork,
+            int* info);
+void dgeev_(char* jobvl,
+            char* jobvr,
+            int* n,
+            double* A,
+            int* lda,
+            double* wr,
+            double* wi,
+            double* VL,
+            int* ldvl,
+            double* VR,
+            int* ldvr,
+            double* work,
+            int* lwork,
+            int* info);
+void cgeev_(char* jobvl,
+            char* jobvr,
+            int* n,
+            rocblas_float_complex* A,
+            int* lda,
+            rocblas_float_complex* W,
+            rocblas_float_complex* VL,
+            int* ldvl,
+            rocblas_float_complex* VR,
+            int* ldvr,
+            rocblas_float_complex* work,
+            int* lwork,
+            float* rwork,
+            int* info);
+void zgeev_(char* jobvl,
+            char* jobvr,
+            int* n,
+            rocblas_double_complex* A,
+            int* lda,
+            rocblas_double_complex* W,
+            rocblas_double_complex* VL,
+            int* ldvl,
+            rocblas_double_complex* VR,
+            int* ldvr,
+            rocblas_double_complex* work,
+            int* lwork,
+            double* rwork,
+            int* info);
+
 #ifdef __cplusplus
 }
 #endif
@@ -7594,6 +7652,106 @@ void cpu_gehrd<rocblas_double_complex>(rocblas_int n,
 {
     int info;
     zgehrd_(&n, &ilo, &ihi, A, &lda, ipiv, work, &lwork, &info);
+}
+
+// geev (reference CPU LAPACK implementation)
+template <>
+void cpu_geev<float, float>(rocblas_evect jobvl,
+                            rocblas_evect jobvr,
+                            rocblas_int n,
+                            float* A,
+                            rocblas_int lda,
+                            float* Wr,
+                            float* Wi,
+                            float* VL,
+                            rocblas_int ldvl,
+                            float* VR,
+                            rocblas_int ldvr,
+                            float* work,
+                            rocblas_int lwork,
+                            float* /*rwork*/,
+                            rocblas_int* info)
+{
+    char jobvlC = rocblas2char_evect(jobvl);
+    char jobvrC = rocblas2char_evect(jobvr);
+    int ldvl_i = (jobvl == rocblas_evect_original) ? (int)ldvl : 1;
+    int ldvr_i = (jobvr == rocblas_evect_original) ? (int)ldvr : 1;
+    sgeev_(&jobvlC, &jobvrC, &n, A, &lda, Wr, Wi, VL, &ldvl_i, VR, &ldvr_i, work, &lwork, info);
+}
+
+template <>
+void cpu_geev<double, double>(rocblas_evect jobvl,
+                              rocblas_evect jobvr,
+                              rocblas_int n,
+                              double* A,
+                              rocblas_int lda,
+                              double* Wr,
+                              double* Wi,
+                              double* VL,
+                              rocblas_int ldvl,
+                              double* VR,
+                              rocblas_int ldvr,
+                              double* work,
+                              rocblas_int lwork,
+                              double* /*rwork*/,
+                              rocblas_int* info)
+{
+    char jobvlC = rocblas2char_evect(jobvl);
+    char jobvrC = rocblas2char_evect(jobvr);
+    int ldvl_i = (jobvl == rocblas_evect_original) ? (int)ldvl : 1;
+    int ldvr_i = (jobvr == rocblas_evect_original) ? (int)ldvr : 1;
+    dgeev_(&jobvlC, &jobvrC, &n, A, &lda, Wr, Wi, VL, &ldvl_i, VR, &ldvr_i, work, &lwork, info);
+}
+
+template <>
+void cpu_geev<rocblas_float_complex, float>(rocblas_evect jobvl,
+                                            rocblas_evect jobvr,
+                                            rocblas_int n,
+                                            rocblas_float_complex* A,
+                                            rocblas_int lda,
+                                            float* Wr,
+                                            float* /*Wi*/,
+                                            rocblas_float_complex* VL,
+                                            rocblas_int ldvl,
+                                            rocblas_float_complex* VR,
+                                            rocblas_int ldvr,
+                                            rocblas_float_complex* work,
+                                            rocblas_int lwork,
+                                            float* rwork,
+                                            rocblas_int* info)
+{
+    // Wr is used to hold the complex eigenvalue output W
+    rocblas_float_complex* W = reinterpret_cast<rocblas_float_complex*>(Wr);
+    char jobvlC = rocblas2char_evect(jobvl);
+    char jobvrC = rocblas2char_evect(jobvr);
+    int ldvl_i = (jobvl == rocblas_evect_original) ? (int)ldvl : 1;
+    int ldvr_i = (jobvr == rocblas_evect_original) ? (int)ldvr : 1;
+    cgeev_(&jobvlC, &jobvrC, &n, A, &lda, W, VL, &ldvl_i, VR, &ldvr_i, work, &lwork, rwork, info);
+}
+
+template <>
+void cpu_geev<rocblas_double_complex, double>(rocblas_evect jobvl,
+                                              rocblas_evect jobvr,
+                                              rocblas_int n,
+                                              rocblas_double_complex* A,
+                                              rocblas_int lda,
+                                              double* Wr,
+                                              double* /*Wi*/,
+                                              rocblas_double_complex* VL,
+                                              rocblas_int ldvl,
+                                              rocblas_double_complex* VR,
+                                              rocblas_int ldvr,
+                                              rocblas_double_complex* work,
+                                              rocblas_int lwork,
+                                              double* rwork,
+                                              rocblas_int* info)
+{
+    rocblas_double_complex* W = reinterpret_cast<rocblas_double_complex*>(Wr);
+    char jobvlC = rocblas2char_evect(jobvl);
+    char jobvrC = rocblas2char_evect(jobvr);
+    int ldvl_i = (jobvl == rocblas_evect_original) ? (int)ldvl : 1;
+    int ldvr_i = (jobvr == rocblas_evect_original) ? (int)ldvr : 1;
+    zgeev_(&jobvlC, &jobvrC, &n, A, &lda, W, VL, &ldvl_i, VR, &ldvr_i, work, &lwork, rwork, info);
 }
 
 // sbev & hbev

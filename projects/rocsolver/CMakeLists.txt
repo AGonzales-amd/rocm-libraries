@@ -70,6 +70,7 @@ option(ROCSOLVER_ENABLE_EIG_2STAGE "Enable 2-stage eigensolver reduction (he2hb 
 option(ROCSOLVER_ENABLE_HESSENBERG "Enable Hessenberg reduction routines (gehrd/gehd2/lahr2)" ON)
 option(ROCSOLVER_ENABLE_LARFG_TAU2 "Enable larfg setting tau=2 when norm(x)=0" OFF)
 option(ROCSOLVER_ENABLE_XXGHR "Enable orthogonal/unitary matrix generator from Hessenberg reduction (orghr/unghr)" ON)
+option(ROCSOLVER_ENABLE_GEEV "Enable prototype GEEV general eigensolver (uses GPU for GEHRD/ORGHR, CPU LAPACK for GEBAL/HSEQR/TREVC/GEBAK; requires LAPACK)" ON)
 
 # Add our CMake helper files to the lookup path
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

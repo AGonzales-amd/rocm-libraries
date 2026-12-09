@@ -15716,3 +15716,146 @@ inline rocblas_status rocsolver_csrrf_solve(rocblas_handle handle,
                                   rfinfo);
 }
 /********************************************************/
+
+/***********************/
+/* GEEV (prototype)    */
+/***********************/
+
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     float* A,
+                                     rocblas_int lda,
+                                     float* wr,
+                                     float* wi,
+                                     float* VL,
+                                     rocblas_int ldvl,
+                                     float* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_int* info)
+{
+    return rocsolver_sgeev(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     double* A,
+                                     rocblas_int lda,
+                                     double* wr,
+                                     double* wi,
+                                     double* VL,
+                                     rocblas_int ldvl,
+                                     double* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_int* info)
+{
+    return rocsolver_dgeev(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     rocblas_float_complex* A,
+                                     rocblas_int lda,
+                                     rocblas_float_complex* W,
+                                     rocblas_float_complex* /*wi_unused*/,
+                                     rocblas_float_complex* VL,
+                                     rocblas_int ldvl,
+                                     rocblas_float_complex* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_int* info)
+{
+    return rocsolver_cgeev(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     rocblas_double_complex* A,
+                                     rocblas_int lda,
+                                     rocblas_double_complex* W,
+                                     rocblas_double_complex* /*wi_unused*/,
+                                     rocblas_double_complex* VL,
+                                     rocblas_int ldvl,
+                                     rocblas_double_complex* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_int* info)
+{
+    return rocsolver_zgeev(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+// int64_t overloads
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     float* A,
+                                     int64_t lda,
+                                     float* wr,
+                                     float* wi,
+                                     float* VL,
+                                     int64_t ldvl,
+                                     float* VR,
+                                     int64_t ldvr,
+                                     int64_t* info)
+{
+    return rocsolver_sgeev_64(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     double* A,
+                                     int64_t lda,
+                                     double* wr,
+                                     double* wi,
+                                     double* VL,
+                                     int64_t ldvl,
+                                     double* VR,
+                                     int64_t ldvr,
+                                     int64_t* info)
+{
+    return rocsolver_dgeev_64(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     rocblas_float_complex* A,
+                                     int64_t lda,
+                                     rocblas_float_complex* W,
+                                     rocblas_float_complex* /*wi_unused*/,
+                                     rocblas_float_complex* VL,
+                                     int64_t ldvl,
+                                     rocblas_float_complex* VR,
+                                     int64_t ldvr,
+                                     int64_t* info)
+{
+    return rocsolver_cgeev_64(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     rocblas_double_complex* A,
+                                     int64_t lda,
+                                     rocblas_double_complex* W,
+                                     rocblas_double_complex* /*wi_unused*/,
+                                     rocblas_double_complex* VL,
+                                     int64_t ldvl,
+                                     rocblas_double_complex* VR,
+                                     int64_t ldvr,
+                                     int64_t* info)
+{
+    return rocsolver_zgeev_64(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+/***********************/

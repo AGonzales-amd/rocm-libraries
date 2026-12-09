@@ -64,6 +64,8 @@ set(roclapack_test_source
   lapack/gesdd_gtest.cpp
   lapack/gesvdj_gtest.cpp
   lapack/gesvdx_gtest.cpp
+  # general eigensolver (prototype)
+  lapack/geev_gtest.cpp
   # symmetric eigensolvers
   lapack/syev_heev_gtest.cpp
   lapack/syevd_heevd_gtest.cpp
@@ -268,6 +270,9 @@ if(ROCSOLVER_ENABLE_EIG_2STAGE)
 endif()
 if(ROCSOLVER_ENABLE_XXGHR)
   target_compile_definitions(rocsolver-test PRIVATE ROCSOLVER_ENABLE_XXGHR)
+endif()
+if(ROCSOLVER_ENABLE_GEEV)
+  target_compile_definitions(rocsolver-test PRIVATE ROCSOLVER_ENABLE_GEEV)
 endif()
 
 add_test(

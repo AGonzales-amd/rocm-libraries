@@ -1997,6 +1997,222 @@ ROCSOLVER_EXPORT rocblas_status rocsolver_zunghr_64(rocblas_handle handle,
 //! @}
 
 /*! @{
+    \brief GEEV computes the eigenvalues and optionally the left and/or right eigenvectors
+    of a general n-by-n matrix A.
+
+    \details
+    This is a prototype implementation that uses GPU-accelerated GEHRD and ORGHR/UNGHR
+    for the reduction to Hessenberg form, and CPU LAPACK for the remaining steps
+    (GEBAL, HSEQR, TREVC, GEBAK).
+
+    \note
+    Only non-batched execution is supported in this prototype (batch_count must be 1).
+
+    @param[in]
+    handle      rocblas_handle.
+    @param[in]
+    jobvl       rocblas_evect.\n
+                Specifies whether left eigenvectors are computed.
+                - rocblas_evect_none: left eigenvectors are not computed.
+                - rocblas_evect_original: left eigenvectors are computed.
+    @param[in]
+    jobvr       rocblas_evect.\n
+                Specifies whether right eigenvectors are computed.
+                - rocblas_evect_none: right eigenvectors are not computed.
+                - rocblas_evect_original: right eigenvectors are computed.
+    @param[in]
+    n           rocblas_int. n >= 0.\n
+                The order of the matrix A.
+    @param[inout]
+    A           pointer to type. Array on the GPU of dimension lda*n.\n
+                On entry, the n-by-n matrix A. On exit, overwritten.
+    @param[in]
+    lda         rocblas_int. lda >= n.\n
+                The leading dimension of A.
+    @param[out]
+    wr          pointer to type. Array on the GPU of dimension n.\n
+                (For real types only.) The real parts of the computed eigenvalues.
+    @param[out]
+    wi          pointer to type. Array on the GPU of dimension n.\n
+                (For real types only.) The imaginary parts of the computed eigenvalues.
+                Complex conjugate pairs appear consecutively.
+    @param[out]
+    VL          pointer to type. Array on the GPU of dimension ldvl*n.\n
+                If jobvl is rocblas_evect_original, the left eigenvectors of A are
+                stored as columns of this matrix.
+    @param[in]
+    ldvl        rocblas_int. ldvl >= n if jobvl is rocblas_evect_original; ldvl >= 1 otherwise.\n
+                The leading dimension of VL.
+    @param[out]
+    VR          pointer to type. Array on the GPU of dimension ldvr*n.\n
+                If jobvr is rocblas_evect_original, the right eigenvectors of A are
+                stored as columns of this matrix.
+    @param[in]
+    ldvr        rocblas_int. ldvr >= n if jobvr is rocblas_evect_original; ldvr >= 1 otherwise.\n
+                The leading dimension of VR.
+    @param[out]
+    info        pointer to rocblas_int on the GPU.\n
+                If info = 0, successful exit. If info = i > 0, HSEQR failed to compute
+                all eigenvalues; elements 0:i-1 of wr and wi (or W) contain eigenvalues
+                that have converged.
+    ****************************************************************************/
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_sgeev(rocblas_handle handle,
+                                                rocblas_evect jobvl,
+                                                rocblas_evect jobvr,
+                                                rocblas_int n,
+                                                float* A,
+                                                rocblas_int lda,
+                                                float* wr,
+                                                float* wi,
+                                                float* VL,
+                                                rocblas_int ldvl,
+                                                float* VR,
+                                                rocblas_int ldvr,
+                                                rocblas_int* info);
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_dgeev(rocblas_handle handle,
+                                                rocblas_evect jobvl,
+                                                rocblas_evect jobvr,
+                                                rocblas_int n,
+                                                double* A,
+                                                rocblas_int lda,
+                                                double* wr,
+                                                double* wi,
+                                                double* VL,
+                                                rocblas_int ldvl,
+                                                double* VR,
+                                                rocblas_int ldvr,
+                                                rocblas_int* info);
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_sgeev_64(rocblas_handle handle,
+                                                   rocblas_evect jobvl,
+                                                   rocblas_evect jobvr,
+                                                   int64_t n,
+                                                   float* A,
+                                                   int64_t lda,
+                                                   float* wr,
+                                                   float* wi,
+                                                   float* VL,
+                                                   int64_t ldvl,
+                                                   float* VR,
+                                                   int64_t ldvr,
+                                                   int64_t* info);
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_dgeev_64(rocblas_handle handle,
+                                                   rocblas_evect jobvl,
+                                                   rocblas_evect jobvr,
+                                                   int64_t n,
+                                                   double* A,
+                                                   int64_t lda,
+                                                   double* wr,
+                                                   double* wi,
+                                                   double* VL,
+                                                   int64_t ldvl,
+                                                   double* VR,
+                                                   int64_t ldvr,
+                                                   int64_t* info);
+//! @}
+
+/*! @{
+    \brief GEEV computes the eigenvalues and optionally the left and/or right eigenvectors
+    of a general n-by-n complex matrix A.
+
+    \details
+    This is a prototype implementation that uses GPU-accelerated GEHRD and UNGHR
+    for the reduction to Hessenberg form, and CPU LAPACK for the remaining steps
+    (GEBAL, HSEQR, TREVC, GEBAK).
+
+    \note
+    Only non-batched execution is supported in this prototype (batch_count must be 1).
+
+    @param[in]
+    handle      rocblas_handle.
+    @param[in]
+    jobvl       rocblas_evect.\n
+                Specifies whether left eigenvectors are computed.
+    @param[in]
+    jobvr       rocblas_evect.\n
+                Specifies whether right eigenvectors are computed.
+    @param[in]
+    n           rocblas_int. n >= 0.\n
+                The order of the matrix A.
+    @param[inout]
+    A           pointer to type. Array on the GPU of dimension lda*n.\n
+                On entry, the n-by-n matrix A. On exit, overwritten.
+    @param[in]
+    lda         rocblas_int. lda >= n.
+    @param[out]
+    W           pointer to type. Array on the GPU of dimension n.\n
+                The computed complex eigenvalues.
+    @param[out]
+    VL          pointer to type. Array on the GPU of dimension ldvl*n.\n
+                If jobvl is rocblas_evect_original, columns are the left eigenvectors.
+    @param[in]
+    ldvl        rocblas_int. ldvl >= n if jobvl is rocblas_evect_original; ldvl >= 1 otherwise.
+    @param[out]
+    VR          pointer to type. Array on the GPU of dimension ldvr*n.\n
+                If jobvr is rocblas_evect_original, columns are the right eigenvectors.
+    @param[in]
+    ldvr        rocblas_int. ldvr >= n if jobvr is rocblas_evect_original; ldvr >= 1 otherwise.
+    @param[out]
+    info        pointer to rocblas_int on the GPU.
+    ****************************************************************************/
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_cgeev(rocblas_handle handle,
+                                                rocblas_evect jobvl,
+                                                rocblas_evect jobvr,
+                                                rocblas_int n,
+                                                rocblas_float_complex* A,
+                                                rocblas_int lda,
+                                                rocblas_float_complex* W,
+                                                rocblas_float_complex* VL,
+                                                rocblas_int ldvl,
+                                                rocblas_float_complex* VR,
+                                                rocblas_int ldvr,
+                                                rocblas_int* info);
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_zgeev(rocblas_handle handle,
+                                                rocblas_evect jobvl,
+                                                rocblas_evect jobvr,
+                                                rocblas_int n,
+                                                rocblas_double_complex* A,
+                                                rocblas_int lda,
+                                                rocblas_double_complex* W,
+                                                rocblas_double_complex* VL,
+                                                rocblas_int ldvl,
+                                                rocblas_double_complex* VR,
+                                                rocblas_int ldvr,
+                                                rocblas_int* info);
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_cgeev_64(rocblas_handle handle,
+                                                   rocblas_evect jobvl,
+                                                   rocblas_evect jobvr,
+                                                   int64_t n,
+                                                   rocblas_float_complex* A,
+                                                   int64_t lda,
+                                                   rocblas_float_complex* W,
+                                                   rocblas_float_complex* VL,
+                                                   int64_t ldvl,
+                                                   rocblas_float_complex* VR,
+                                                   int64_t ldvr,
+                                                   int64_t* info);
+
+ROCSOLVER_EXPORT rocblas_status rocsolver_zgeev_64(rocblas_handle handle,
+                                                   rocblas_evect jobvl,
+                                                   rocblas_evect jobvr,
+                                                   int64_t n,
+                                                   rocblas_double_complex* A,
+                                                   int64_t lda,
+                                                   rocblas_double_complex* W,
+                                                   rocblas_double_complex* VL,
+                                                   int64_t ldvl,
+                                                   rocblas_double_complex* VR,
+                                                   int64_t ldvr,
+                                                   int64_t* info);
+//! @}
+
+/*! @{
     \brief The ORGL2 functions generate an ``m``-by-``n`` Matrix Q with orthonormal rows.
 
     \details

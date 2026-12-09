@@ -141,6 +141,7 @@ if(BUILD_CLIENTS_BENCHMARKS OR BUILD_CLIENTS_TESTS)
     common/lapack/testing_sytrs2.cpp
     common/lapack/testing_sytxx_hetxx.cpp
     common/lapack/testing_sygsx_hegsx.cpp
+    common/lapack/testing_geev.cpp
     common/lapack/testing_syev_heev.cpp
     common/lapack/testing_syevd_heevd.cpp
     common/lapack/testing_syevdj_heevdj.cpp
