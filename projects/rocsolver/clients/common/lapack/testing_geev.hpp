@@ -253,10 +253,6 @@ void geev_getError(const rocblas_handle handle,
 
     const bool wantvl = (jobvl == rocblas_evect_original);
     const bool wantvr = (jobvr == rocblas_evect_original);
-    const rocblas_int n_i = static_cast<rocblas_int>(n);
-    const rocblas_int lda_i = static_cast<rocblas_int>(lda);
-    const rocblas_int ldvr_i = static_cast<rocblas_int>(ldvr);
-    const rocblas_int ldvl_i = static_cast<rocblas_int>(ldvl);
 
     // CPU reference buffers (eigenvalues only -- eigvec checks use GPU path)
     host_strided_batch_vector<T> hAcpy(size_t(lda) * n, 1, size_t(lda) * n, bc);
@@ -264,8 +260,8 @@ void geev_getError(const rocblas_handle handle,
     host_strided_batch_vector<T> hWiC(n, 1, n, bc);
 
     // device scratch for GPU backward residual and normalization computations
-    const size_t sizeAcpy = (n_i > 0) ? size_t(lda_i) * n_i : 1;
-    const size_t n2 = (n_i > 0) ? size_t(n_i) * n_i : 1;
+    const size_t sizeAcpy = (n > 0) ? size_t(lda) * n : 1;
+    const size_t n2 = (n > 0) ? size_t(n) * n : 1;
     device_strided_batch_vector<T> dAcpy(sizeAcpy, 1, sizeAcpy, bc);
     device_strided_batch_vector<T> dW(n2, 1, n2, bc);
     device_strided_batch_vector<T> dR(n2, 1, n2, bc);
@@ -295,18 +291,18 @@ void geev_getError(const rocblas_handle handle,
     CHECK_HIP_ERROR(hInfoRes.transfer_from(dInfo));
 
     // CPU LAPACK reference -- eigenvalues only, no eigenvectors needed
-    const rocblas_int lwork = std::max(1, 3 * n_i) + 128;
+    const I lwork = std::max(I(1), 3 * n) + 128;
     std::vector<T> work(lwork);
-    std::vector<S> rwork(2 * n_i);
+    std::vector<S> rwork(2 * n);
 
     for(rocblas_int b = 0; b < bc; b++)
     {
-        std::vector<T> hAscratch(size_t(lda) * n_i);
-        for(size_t k = 0; k < size_t(lda) * n_i; k++)
+        std::vector<T> hAscratch(size_t(lda) * n);
+        for(size_t k = 0; k < size_t(lda) * n; k++)
             hAscratch[k] = hAcpy[b][k];
 
-        cpu_geev<T, S>(rocblas_evect_none, rocblas_evect_none, n_i, hAscratch.data(),
-                       static_cast<rocblas_int>(lda), reinterpret_cast<S*>(hWrC[b]),
+        cpu_geev<T, S>(rocblas_evect_none, rocblas_evect_none, n, hAscratch.data(), lda,
+                       reinterpret_cast<S*>(hWrC[b]),
                        rocblas_is_complex<T> ? nullptr : reinterpret_cast<S*>(hWiC[b]), nullptr, 1,
                        nullptr, 1, work.data(), lwork, rwork.data(),
                        reinterpret_cast<rocblas_int*>(hInfo[b]));
@@ -342,8 +338,8 @@ void geev_getError(const rocblas_handle handle,
             rocblas_is_complex<T>, T,
             std::conditional_t<std::is_same_v<S, float>, rocblas_float_complex, rocblas_double_complex>>;
 
-        std::vector<C> gpuW(n_i), cpuW(n_i);
-        for(rocblas_int j = 0; j < n_i; j++)
+        std::vector<C> gpuW(n), cpuW(n);
+        for(I j = 0; j < n; j++)
         {
             if constexpr(rocblas_is_complex<T>)
             {
@@ -366,15 +362,15 @@ void geev_getError(const rocblas_handle handle,
 
         // Compute norm( W_cpu - W_gpu ).
         max_errors[0]
-            = rocblas_max_nan(max_errors[0], norm_error('F', n_i, 1, 1, cpuW.data(), gpuW.data()));
+            = rocblas_max_nan(max_errors[0], norm_error('F', n, 1, 1, cpuW.data(), gpuW.data()));
 
-        if((wantvr || wantvl) && n_i > 0)
+        if((wantvr || wantvl) && n > 0)
         {
             // Upload original A to device scratch and compute norm( A ).
-            CHECK_HIP_ERROR(hipMemcpy(dAcpy[b], hAcpy[b], sizeof(T) * size_t(lda_i) * n_i,
-                                      hipMemcpyHostToDevice));
-            CHECK_ROCBLAS_ERROR(rocsolver_lange(handle, rocsolver_norm_type_one, n_i, n_i, dAcpy[b],
-                                                lda_i, dnorm[0]));
+            CHECK_HIP_ERROR(
+                hipMemcpy(dAcpy[b], hAcpy[b], sizeof(T) * size_t(lda) * n, hipMemcpyHostToDevice));
+            CHECK_ROCBLAS_ERROR(
+                rocsolver_lange(handle, rocsolver_norm_type_one, n, n, dAcpy[b], lda, dnorm[0]));
             CHECK_HIP_ERROR(hnorm.transfer_from(dnorm));
             S Anorm = hnorm[0][0];
 
@@ -389,24 +385,24 @@ void geev_getError(const rocblas_handle handle,
             {
                 // Build W on host, upload to GPU.
                 std::vector<T> hW(n2, T(0));
-                geev_build_W(n_i, hWr[b], hWi[b], hW.data(), /*conj=*/false);
+                geev_build_W(n, hWr[b], hWi[b], hW.data(), /*conj=*/false);
                 CHECK_HIP_ERROR(hipMemcpy(dW[b], hW.data(), sizeof(T) * n2, hipMemcpyHostToDevice));
 
                 // Compute R = A * VR.
-                CHECK_ROCBLAS_ERROR(rocsolver_gemm(
-                    false, handle, rocblas_operation_none, rocblas_operation_none, n_i, n_i, n_i,
-                    &one, dAcpy[b], lda_i, 0, dVR[b], ldvr_i, 0, &zero, dR[b], n_i, 0, 1));
+                CHECK_ROCBLAS_ERROR(rocsolver_gemm(false, handle, rocblas_operation_none,
+                                                   rocblas_operation_none, n, n, n, &one, dAcpy[b],
+                                                   lda, 0, dVR[b], ldvr, 0, &zero, dR[b], n, 0, 1));
                 // Compute R -= VR * W.
-                CHECK_ROCBLAS_ERROR(rocsolver_gemm(
-                    false, handle, rocblas_operation_none, rocblas_operation_none, n_i, n_i, n_i,
-                    &negone, dVR[b], ldvr_i, 0, dW[b], n_i, 0, &one, dR[b], n_i, 0, 1));
+                CHECK_ROCBLAS_ERROR(rocsolver_gemm(false, handle, rocblas_operation_none,
+                                                   rocblas_operation_none, n, n, n, &negone, dVR[b],
+                                                   ldvr, 0, dW[b], n, 0, &one, dR[b], n, 0, 1));
                 // Compute norm( R ).
-                CHECK_ROCBLAS_ERROR(rocsolver_lange(handle, rocsolver_norm_type_one, n_i, n_i,
-                                                    dR[b], n_i, dnorm[0]));
+                CHECK_ROCBLAS_ERROR(
+                    rocsolver_lange(handle, rocsolver_norm_type_one, n, n, dR[b], n, dnorm[0]));
                 CHECK_HIP_ERROR(hnorm.transfer_from(dnorm));
                 double err = hnorm[0][0];
-                if(n_i > 0)
-                    err /= n_i;
+                if(n > 0)
+                    err /= n;
                 if(Anorm != S(0))
                     err /= Anorm;
                 max_errors[1] = rocblas_max_nan(max_errors[1], err);
@@ -423,27 +419,27 @@ void geev_getError(const rocblas_handle handle,
             {
                 // Build W^H on host, upload to GPU.
                 std::vector<T> hW(n2, T(0));
-                geev_build_W(n_i, hWr[b], hWi[b], hW.data(), /*conj=*/true);
+                geev_build_W(n, hWr[b], hWi[b], hW.data(), /*conj=*/true);
                 CHECK_HIP_ERROR(hipMemcpy(dW[b], hW.data(), sizeof(T) * n2, hipMemcpyHostToDevice));
 
                 rocblas_operation opA = rocblas_is_complex<T> ? rocblas_operation_conjugate_transpose
                                                               : rocblas_operation_transpose;
 
                 // Compute R = A^H * VL.
-                CHECK_ROCBLAS_ERROR(rocsolver_gemm(false, handle, opA, rocblas_operation_none, n_i,
-                                                   n_i, n_i, &one, dAcpy[b], lda_i, 0, dVL[b],
-                                                   ldvl_i, 0, &zero, dR[b], n_i, 0, 1));
+                CHECK_ROCBLAS_ERROR(rocsolver_gemm(false, handle, opA, rocblas_operation_none, n, n,
+                                                   n, &one, dAcpy[b], lda, 0, dVL[b], ldvl, 0,
+                                                   &zero, dR[b], n, 0, 1));
                 // Compute R -= VL * W^H.
-                CHECK_ROCBLAS_ERROR(rocsolver_gemm(
-                    false, handle, rocblas_operation_none, rocblas_operation_none, n_i, n_i, n_i,
-                    &negone, dVL[b], ldvl_i, 0, dW[b], n_i, 0, &one, dR[b], n_i, 0, 1));
+                CHECK_ROCBLAS_ERROR(rocsolver_gemm(false, handle, rocblas_operation_none,
+                                                   rocblas_operation_none, n, n, n, &negone, dVL[b],
+                                                   ldvl, 0, dW[b], n, 0, &one, dR[b], n, 0, 1));
                 // Compute norm( R ).
-                CHECK_ROCBLAS_ERROR(rocsolver_lange(handle, rocsolver_norm_type_one, n_i, n_i,
-                                                    dR[b], n_i, dnorm[0]));
+                CHECK_ROCBLAS_ERROR(
+                    rocsolver_lange(handle, rocsolver_norm_type_one, n, n, dR[b], n, dnorm[0]));
                 CHECK_HIP_ERROR(hnorm.transfer_from(dnorm));
                 double err = hnorm[0][0];
-                if(n_i > 0)
-                    err /= n_i;
+                if(n > 0)
+                    err /= n;
                 if(Anorm != S(0))
                     err /= Anorm;
                 max_errors[2] = rocblas_max_nan(max_errors[2], err);
@@ -452,20 +448,20 @@ void geev_getError(const rocblas_handle handle,
 
         //--------------------
         // Check 3: Right eigenvector normalization: | norm( VR ) - 1 |.
-        if(wantvr && n_i > 0)
+        if(wantvr && n > 0)
         {
-            CHECK_ROCBLAS_ERROR(rocsolver_lange(handle, rocsolver_norm_type_one, n_i, n_i, dVR[b],
-                                                ldvr_i, dnorm[0]));
+            CHECK_ROCBLAS_ERROR(
+                rocsolver_lange(handle, rocsolver_norm_type_one, n, n, dVR[b], ldvr, dnorm[0]));
             CHECK_HIP_ERROR(hnorm.transfer_from(dnorm));
             max_errors[3] = rocblas_max_nan(max_errors[3], std::abs((double)hnorm[0][0] - 1.0));
         }
 
         //--------------------
         // Check 4: Left eigenvector normalization: | norm( VL ) - 1 |.
-        if(wantvl && n_i > 0)
+        if(wantvl && n > 0)
         {
-            CHECK_ROCBLAS_ERROR(rocsolver_lange(handle, rocsolver_norm_type_one, n_i, n_i, dVL[b],
-                                                ldvl_i, dnorm[0]));
+            CHECK_ROCBLAS_ERROR(
+                rocsolver_lange(handle, rocsolver_norm_type_one, n, n, dVL[b], ldvl, dnorm[0]));
             CHECK_HIP_ERROR(hnorm.transfer_from(dnorm));
             max_errors[4] = rocblas_max_nan(max_errors[4], std::abs((double)hnorm[0][0] - 1.0));
         }
@@ -497,21 +493,19 @@ void geev_getPerfData(const rocblas_handle handle,
 {
     using S = decltype(std::real(T{}));
 
-    const rocblas_int n_i = static_cast<rocblas_int>(n);
-    const rocblas_int lwork = std::max(1, 3 * n_i + n_i) + 128;
+    const I lwork = std::max(I(1), 3 * n + n) + 128;
     std::vector<T> work(lwork);
-    std::vector<S> rwork(2 * n_i);
+    std::vector<S> rwork(2 * n);
 
     if(!perf)
     {
         geev_initData<true, false, T>(handle, n, dA, lda, bc, hA);
 
-        std::vector<T> hWr_cpu(n_i), hWi_cpu(n_i);
+        std::vector<T> hWr_cpu(n), hWi_cpu(n);
         rocblas_int info_cpu = 0;
         *cpu_time_used = get_time_us_no_sync();
         for(rocblas_int b = 0; b < bc; b++)
-            cpu_geev<T, S>(jobvl, jobvr, n_i, hA[b], static_cast<rocblas_int>(lda),
-                           reinterpret_cast<S*>(hWr_cpu.data()),
+            cpu_geev<T, S>(jobvl, jobvr, n, hA[b], lda, reinterpret_cast<S*>(hWr_cpu.data()),
                            rocblas_is_complex<T> ? nullptr : reinterpret_cast<S*>(hWi_cpu.data()),
                            nullptr, 1, nullptr, 1, work.data(), lwork, rwork.data(), &info_cpu);
         *cpu_time_used = get_time_us_no_sync() - *cpu_time_used;
