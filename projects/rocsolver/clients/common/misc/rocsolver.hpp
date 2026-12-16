@@ -95,284 +95,284 @@ rocblas_status rocsolver_zlahr2(rocblas_handle handle,
                                 const rocblas_int ldy);
 
 rocblas_status rocsolver_slahr2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t k,
-                                const int64_t nb,
-                                float* A,
-                                const int64_t lda,
-                                float* tau,
-                                float* T,
-                                const int64_t ldt,
-                                float* Y,
-                                const int64_t ldy);
+                                   const int64_t n,
+                                   const int64_t k,
+                                   const int64_t nb,
+                                   float* A,
+                                   const int64_t lda,
+                                   float* tau,
+                                   float* T,
+                                   const int64_t ldt,
+                                   float* Y,
+                                   const int64_t ldy);
 
 rocblas_status rocsolver_dlahr2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t k,
-                                const int64_t nb,
-                                double* A,
-                                const int64_t lda,
-                                double* tau,
-                                double* T,
-                                const int64_t ldt,
-                                double* Y,
-                                const int64_t ldy);
+                                   const int64_t n,
+                                   const int64_t k,
+                                   const int64_t nb,
+                                   double* A,
+                                   const int64_t lda,
+                                   double* tau,
+                                   double* T,
+                                   const int64_t ldt,
+                                   double* Y,
+                                   const int64_t ldy);
 
 rocblas_status rocsolver_clahr2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t k,
-                                const int64_t nb,
-                                rocblas_float_complex* A,
-                                const int64_t lda,
-                                rocblas_float_complex* tau,
-                                rocblas_float_complex* T,
-                                const int64_t ldt,
-                                rocblas_float_complex* Y,
-                                const int64_t ldy);
+                                   const int64_t n,
+                                   const int64_t k,
+                                   const int64_t nb,
+                                   rocblas_float_complex* A,
+                                   const int64_t lda,
+                                   rocblas_float_complex* tau,
+                                   rocblas_float_complex* T,
+                                   const int64_t ldt,
+                                   rocblas_float_complex* Y,
+                                   const int64_t ldy);
 
 rocblas_status rocsolver_zlahr2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t k,
-                                const int64_t nb,
-                                rocblas_double_complex* A,
-                                const int64_t lda,
-                                rocblas_double_complex* tau,
-                                rocblas_double_complex* T,
-                                const int64_t ldt,
-                                rocblas_double_complex* Y,
-                                const int64_t ldy);
+                                   const int64_t n,
+                                   const int64_t k,
+                                   const int64_t nb,
+                                   rocblas_double_complex* A,
+                                   const int64_t lda,
+                                   rocblas_double_complex* tau,
+                                   rocblas_double_complex* T,
+                                   const int64_t ldt,
+                                   rocblas_double_complex* Y,
+                                   const int64_t ldy);
 
 rocblas_status rocsolver_sgehd2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                float* A,
-                                const int64_t lda,
-                                float* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   float* A,
+                                   const int64_t lda,
+                                   float* tau);
 
 rocblas_status rocsolver_dgehd2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                double* A,
-                                const int64_t lda,
-                                double* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   double* A,
+                                   const int64_t lda,
+                                   double* tau);
 
 rocblas_status rocsolver_cgehd2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                rocblas_float_complex* A,
-                                const int64_t lda,
-                                rocblas_float_complex* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   rocblas_float_complex* A,
+                                   const int64_t lda,
+                                   rocblas_float_complex* tau);
 
 rocblas_status rocsolver_zgehd2_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                rocblas_double_complex* A,
-                                const int64_t lda,
-                                rocblas_double_complex* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   rocblas_double_complex* A,
+                                   const int64_t lda,
+                                   rocblas_double_complex* tau);
 
 rocblas_status rocsolver_sgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                float* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                float* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   float* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   float* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_dgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                double* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                double* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   double* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   double* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_cgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                rocblas_float_complex* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                rocblas_float_complex* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   rocblas_float_complex* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   rocblas_float_complex* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_zgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                rocblas_double_complex* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                rocblas_double_complex* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   rocblas_double_complex* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   rocblas_double_complex* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_sgehd2_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        float* const A[],
-                                        const int64_t lda,
-                                        float* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           float* const A[],
+                                           const int64_t lda,
+                                           float* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_dgehd2_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        double* const A[],
-                                        const int64_t lda,
-                                        double* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           double* const A[],
+                                           const int64_t lda,
+                                           double* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_cgehd2_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        rocblas_float_complex* const A[],
-                                        const int64_t lda,
-                                        rocblas_float_complex* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           rocblas_float_complex* const A[],
+                                           const int64_t lda,
+                                           rocblas_float_complex* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_zgehd2_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        rocblas_double_complex* const A[],
-                                        const int64_t lda,
-                                        rocblas_double_complex* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           rocblas_double_complex* const A[],
+                                           const int64_t lda,
+                                           rocblas_double_complex* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_sgehrd_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                float* A,
-                                const int64_t lda,
-                                float* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   float* A,
+                                   const int64_t lda,
+                                   float* tau);
 
 rocblas_status rocsolver_dgehrd_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                double* A,
-                                const int64_t lda,
-                                double* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   double* A,
+                                   const int64_t lda,
+                                   double* tau);
 
 rocblas_status rocsolver_cgehrd_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                rocblas_float_complex* A,
-                                const int64_t lda,
-                                rocblas_float_complex* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   rocblas_float_complex* A,
+                                   const int64_t lda,
+                                   rocblas_float_complex* tau);
 
 rocblas_status rocsolver_zgehrd_64(rocblas_handle handle,
-                                const int64_t n,
-                                const int64_t ilo,
-                                const int64_t ihi,
-                                rocblas_double_complex* A,
-                                const int64_t lda,
-                                rocblas_double_complex* tau);
+                                   const int64_t n,
+                                   const int64_t ilo,
+                                   const int64_t ihi,
+                                   rocblas_double_complex* A,
+                                   const int64_t lda,
+                                   rocblas_double_complex* tau);
 
 rocblas_status rocsolver_sgehrd_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                float* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                float* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   float* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   float* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_dgehrd_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                double* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                double* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   double* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   double* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_cgehrd_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                rocblas_float_complex* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                rocblas_float_complex* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   rocblas_float_complex* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   rocblas_float_complex* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_zgehrd_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                rocblas_double_complex* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                rocblas_double_complex* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count);
+                                                   const int64_t n,
+                                                   const int64_t ilo,
+                                                   const int64_t ihi,
+                                                   rocblas_double_complex* A,
+                                                   const int64_t lda,
+                                                   const rocblas_stride strideA,
+                                                   rocblas_double_complex* tau,
+                                                   const rocblas_stride strideP,
+                                                   const int64_t batch_count);
 
 rocblas_status rocsolver_sgehrd_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        float* const A[],
-                                        const int64_t lda,
-                                        float* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           float* const A[],
+                                           const int64_t lda,
+                                           float* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_dgehrd_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        double* const A[],
-                                        const int64_t lda,
-                                        double* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           double* const A[],
+                                           const int64_t lda,
+                                           double* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_cgehrd_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        rocblas_float_complex* const A[],
-                                        const int64_t lda,
-                                        rocblas_float_complex* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           rocblas_float_complex* const A[],
+                                           const int64_t lda,
+                                           rocblas_float_complex* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_zgehrd_batched_64(rocblas_handle handle,
-                                        const int64_t n,
-                                        const int64_t ilo,
-                                        const int64_t ihi,
-                                        rocblas_double_complex* const A[],
-                                        const int64_t lda,
-                                        rocblas_double_complex* tau,
-                                        const rocblas_stride strideP,
-                                        const int64_t batch_count);
+                                           const int64_t n,
+                                           const int64_t ilo,
+                                           const int64_t ihi,
+                                           rocblas_double_complex* const A[],
+                                           const int64_t lda,
+                                           rocblas_double_complex* tau,
+                                           const rocblas_stride strideP,
+                                           const int64_t batch_count);
 
 rocblas_status rocsolver_slatrd_forsytrd(rocblas_handle handle,
                                          rocblas_fill uplo,
@@ -16354,6 +16354,430 @@ inline rocblas_status rocsolver_geev(rocblas_handle handle,
                                      int64_t* info)
 {
     return rocsolver_zgeev_64(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+// STRIDED-aware geev dispatch helpers (for batched/strided-batched testing).
+// T* overloads: STRIDED=false -> non-batched (bc must be 1), STRIDED=true -> strided-batched.
+// T* const* overloads: always batched (STRIDED ignored).
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     float* A,
+                                     rocblas_int lda,
+                                     rocblas_stride stA,
+                                     float* wr,
+                                     rocblas_stride stWr,
+                                     float* wi,
+                                     rocblas_stride stWi,
+                                     float* VL,
+                                     rocblas_int ldvl,
+                                     rocblas_stride stVL,
+                                     float* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_stride stVR,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return STRIDED
+        ? rocsolver_sgeev_strided_batched(handle, jobvl, jobvr, n, A, lda, stA, wr, stWr, wi, stWi,
+                                          VL, ldvl, stVL, VR, ldvr, stVR, info, bc)
+        : rocsolver_sgeev(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     double* A,
+                                     rocblas_int lda,
+                                     rocblas_stride stA,
+                                     double* wr,
+                                     rocblas_stride stWr,
+                                     double* wi,
+                                     rocblas_stride stWi,
+                                     double* VL,
+                                     rocblas_int ldvl,
+                                     rocblas_stride stVL,
+                                     double* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_stride stVR,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return STRIDED
+        ? rocsolver_dgeev_strided_batched(handle, jobvl, jobvr, n, A, lda, stA, wr, stWr, wi, stWi,
+                                          VL, ldvl, stVL, VR, ldvr, stVR, info, bc)
+        : rocsolver_dgeev(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     rocblas_float_complex* A,
+                                     rocblas_int lda,
+                                     rocblas_stride stA,
+                                     rocblas_float_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_float_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_float_complex* VL,
+                                     rocblas_int ldvl,
+                                     rocblas_stride stVL,
+                                     rocblas_float_complex* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_stride stVR,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return STRIDED ? rocsolver_cgeev_strided_batched(handle, jobvl, jobvr, n, A, lda, stA, W, stW,
+                                                     VL, ldvl, stVL, VR, ldvr, stVR, info, bc)
+                   : rocsolver_cgeev(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     rocblas_double_complex* A,
+                                     rocblas_int lda,
+                                     rocblas_stride stA,
+                                     rocblas_double_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_double_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_double_complex* VL,
+                                     rocblas_int ldvl,
+                                     rocblas_stride stVL,
+                                     rocblas_double_complex* VR,
+                                     rocblas_int ldvr,
+                                     rocblas_stride stVR,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return STRIDED ? rocsolver_zgeev_strided_batched(handle, jobvl, jobvr, n, A, lda, stA, W, stW,
+                                                     VL, ldvl, stVL, VR, ldvr, stVR, info, bc)
+                   : rocsolver_zgeev(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+// batched (T* const*) overloads
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     float* const A[],
+                                     rocblas_int lda,
+                                     rocblas_stride /*stA*/,
+                                     float* wr,
+                                     rocblas_stride stWr,
+                                     float* wi,
+                                     rocblas_stride stWi,
+                                     float* const VL[],
+                                     rocblas_int ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     float* const VR[],
+                                     rocblas_int ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_sgeev_batched(handle, jobvl, jobvr, n, A, lda, wr, stWr, wi, stWi, VL, ldvl,
+                                   VR, ldvr, info, bc);
+}
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     double* const A[],
+                                     rocblas_int lda,
+                                     rocblas_stride /*stA*/,
+                                     double* wr,
+                                     rocblas_stride stWr,
+                                     double* wi,
+                                     rocblas_stride stWi,
+                                     double* const VL[],
+                                     rocblas_int ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     double* const VR[],
+                                     rocblas_int ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_dgeev_batched(handle, jobvl, jobvr, n, A, lda, wr, stWr, wi, stWi, VL, ldvl,
+                                   VR, ldvr, info, bc);
+}
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     rocblas_float_complex* const A[],
+                                     rocblas_int lda,
+                                     rocblas_stride /*stA*/,
+                                     rocblas_float_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_float_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_float_complex* const VL[],
+                                     rocblas_int ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     rocblas_float_complex* const VR[],
+                                     rocblas_int ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_cgeev_batched(handle, jobvl, jobvr, n, A, lda, W, stW, VL, ldvl, VR, ldvr,
+                                   info, bc);
+}
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     rocblas_int n,
+                                     rocblas_double_complex* const A[],
+                                     rocblas_int lda,
+                                     rocblas_stride /*stA*/,
+                                     rocblas_double_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_double_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_double_complex* const VL[],
+                                     rocblas_int ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     rocblas_double_complex* const VR[],
+                                     rocblas_int ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     rocblas_int* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_zgeev_batched(handle, jobvl, jobvr, n, A, lda, W, stW, VL, ldvl, VR, ldvr,
+                                   info, bc);
+}
+
+// int64_t STRIDED-aware overloads
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     float* A,
+                                     int64_t lda,
+                                     rocblas_stride stA,
+                                     float* wr,
+                                     rocblas_stride stWr,
+                                     float* wi,
+                                     rocblas_stride stWi,
+                                     float* VL,
+                                     int64_t ldvl,
+                                     rocblas_stride stVL,
+                                     float* VR,
+                                     int64_t ldvr,
+                                     rocblas_stride stVR,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return STRIDED
+        ? rocsolver_sgeev_strided_batched_64(handle, jobvl, jobvr, n, A, lda, stA, wr, stWr, wi,
+                                             stWi, VL, ldvl, stVL, VR, ldvr, stVR, info, bc)
+        : rocsolver_sgeev_64(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     double* A,
+                                     int64_t lda,
+                                     rocblas_stride stA,
+                                     double* wr,
+                                     rocblas_stride stWr,
+                                     double* wi,
+                                     rocblas_stride stWi,
+                                     double* VL,
+                                     int64_t ldvl,
+                                     rocblas_stride stVL,
+                                     double* VR,
+                                     int64_t ldvr,
+                                     rocblas_stride stVR,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return STRIDED
+        ? rocsolver_dgeev_strided_batched_64(handle, jobvl, jobvr, n, A, lda, stA, wr, stWr, wi,
+                                             stWi, VL, ldvl, stVL, VR, ldvr, stVR, info, bc)
+        : rocsolver_dgeev_64(handle, jobvl, jobvr, n, A, lda, wr, wi, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     rocblas_float_complex* A,
+                                     int64_t lda,
+                                     rocblas_stride stA,
+                                     rocblas_float_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_float_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_float_complex* VL,
+                                     int64_t ldvl,
+                                     rocblas_stride stVL,
+                                     rocblas_float_complex* VR,
+                                     int64_t ldvr,
+                                     rocblas_stride stVR,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return STRIDED
+        ? rocsolver_cgeev_strided_batched_64(handle, jobvl, jobvr, n, A, lda, stA, W, stW, VL, ldvl,
+                                             stVL, VR, ldvr, stVR, info, bc)
+        : rocsolver_cgeev_64(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+inline rocblas_status rocsolver_geev(bool STRIDED,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     rocblas_double_complex* A,
+                                     int64_t lda,
+                                     rocblas_stride stA,
+                                     rocblas_double_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_double_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_double_complex* VL,
+                                     int64_t ldvl,
+                                     rocblas_stride stVL,
+                                     rocblas_double_complex* VR,
+                                     int64_t ldvr,
+                                     rocblas_stride stVR,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return STRIDED
+        ? rocsolver_zgeev_strided_batched_64(handle, jobvl, jobvr, n, A, lda, stA, W, stW, VL, ldvl,
+                                             stVL, VR, ldvr, stVR, info, bc)
+        : rocsolver_zgeev_64(handle, jobvl, jobvr, n, A, lda, W, VL, ldvl, VR, ldvr, info);
+}
+
+// int64_t batched (T* const*) overloads
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     float* const A[],
+                                     int64_t lda,
+                                     rocblas_stride /*stA*/,
+                                     float* wr,
+                                     rocblas_stride stWr,
+                                     float* wi,
+                                     rocblas_stride stWi,
+                                     float* const VL[],
+                                     int64_t ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     float* const VR[],
+                                     int64_t ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_sgeev_batched_64(handle, jobvl, jobvr, n, A, lda, wr, stWr, wi, stWi, VL, ldvl,
+                                      VR, ldvr, info, bc);
+}
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     double* const A[],
+                                     int64_t lda,
+                                     rocblas_stride /*stA*/,
+                                     double* wr,
+                                     rocblas_stride stWr,
+                                     double* wi,
+                                     rocblas_stride stWi,
+                                     double* const VL[],
+                                     int64_t ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     double* const VR[],
+                                     int64_t ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_dgeev_batched_64(handle, jobvl, jobvr, n, A, lda, wr, stWr, wi, stWi, VL, ldvl,
+                                      VR, ldvr, info, bc);
+}
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     rocblas_float_complex* const A[],
+                                     int64_t lda,
+                                     rocblas_stride /*stA*/,
+                                     rocblas_float_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_float_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_float_complex* const VL[],
+                                     int64_t ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     rocblas_float_complex* const VR[],
+                                     int64_t ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_cgeev_batched_64(handle, jobvl, jobvr, n, A, lda, W, stW, VL, ldvl, VR, ldvr,
+                                      info, bc);
+}
+
+inline rocblas_status rocsolver_geev(bool /*STRIDED*/,
+                                     rocblas_handle handle,
+                                     rocblas_evect jobvl,
+                                     rocblas_evect jobvr,
+                                     int64_t n,
+                                     rocblas_double_complex* const A[],
+                                     int64_t lda,
+                                     rocblas_stride /*stA*/,
+                                     rocblas_double_complex* W,
+                                     rocblas_stride stW,
+                                     rocblas_double_complex* /*wi_unused*/,
+                                     rocblas_stride /*stWi_unused*/,
+                                     rocblas_double_complex* const VL[],
+                                     int64_t ldvl,
+                                     rocblas_stride /*stVL*/,
+                                     rocblas_double_complex* const VR[],
+                                     int64_t ldvr,
+                                     rocblas_stride /*stVR*/,
+                                     int64_t* info,
+                                     rocblas_int bc)
+{
+    return rocsolver_zgeev_batched_64(handle, jobvl, jobvr, n, A, lda, W, stW, VL, ldvl, VR, ldvr,
+                                      info, bc);
 }
 
 /***********************/

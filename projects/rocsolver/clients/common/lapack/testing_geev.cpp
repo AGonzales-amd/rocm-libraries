@@ -27,8 +27,14 @@
 
 #include "testing_geev.hpp"
 
-#define TESTING_GEEV(...) template void testing_geev<__VA_ARGS__>(Arguments&);
-#define TESTING_GEEV_BAD_ARG(...) template void testing_geev_bad_arg<__VA_ARGS__>();
+#define TESTING_GEEV(...)                                              \
+    template void testing_geev<false, false, __VA_ARGS__>(Arguments&); \
+    template void testing_geev<false, true, __VA_ARGS__>(Arguments&);  \
+    template void testing_geev<true, false, __VA_ARGS__>(Arguments&);
+#define TESTING_GEEV_BAD_ARG(...)                                    \
+    template void testing_geev_bad_arg<false, false, __VA_ARGS__>(); \
+    template void testing_geev_bad_arg<false, true, __VA_ARGS__>();  \
+    template void testing_geev_bad_arg<true, false, __VA_ARGS__>();
 
 INSTANTIATE(TESTING_GEEV, FOREACH_SCALAR_TYPE, FOREACH_INT_TYPE, APPLY_STAMP)
 INSTANTIATE(TESTING_GEEV_BAD_ARG, FOREACH_SCALAR_TYPE, FOREACH_INT_TYPE, APPLY_STAMP)

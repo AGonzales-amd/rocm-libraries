@@ -371,11 +371,11 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
 
     T* Vb = V + bid * stride;
 
-    // Shared memory layout (worst-case warpSize=32 -> MAX_THDS/32 warps):
-    //   snrm   [MAX_THDS/32]: partial norm? sums, one per warp
-    //   smx    [MAX_THDS]:    per-thread local max |V[i,j]|? (after scaling)
+    // Shared memory layout:
+    //   snrm   [MAX_THDS/32]: partial 1-norm sums, one per warp
+    //   smx    [MAX_THDS]:    per-thread local max |V[i,j]|^2 (for phase rotation)
     //   sidx   [MAX_THDS]:    per-thread index of that local max
-    //   sscl   [1]:           1/norm broadcast
+    //   sscl   [1]:           1 / 1-norm broadcast
     //   sk     [1]:           global argmax index broadcast
     //   sphase [1]:           phase factor broadcast
     extern __shared__ double lmem[];
@@ -386,17 +386,17 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
     int* sk = reinterpret_cast<int*>(sscl + 1);
     T* sphase = reinterpret_cast<T*>(sk + 1);
 
-    // ---- step 1: compute squared norm ----
-    S nrm2 = 0;
+    // ---- step 1: compute 1-norm = sum_i |V[i,j]| (complex magnitude) ----
+    S norm1 = S(0);
     for(int i = tid; i < n; i += MAX_THDS)
     {
         S re = std::real(Vb[i + (size_t)j * ldv]);
         S im = std::imag(Vb[i + (size_t)j * ldv]);
-        nrm2 += re * re + im * im;
+        norm1 += sqrt(re * re + im * im);
     }
-    reduce_wave_sum(nrm2);
+    reduce_wave_sum(norm1);
     if(tid % warpSize == 0)
-        snrm[tid / warpSize] = nrm2;
+        snrm[tid / warpSize] = norm1;
     __syncthreads();
 
     if(tid == 0)
@@ -404,17 +404,17 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
         S tot = snrm[0];
         for(int r = 1; r < MAX_THDS / warpSize; r++)
             tot += snrm[r];
-        sscl[0] = tot > S(0) ? S(1) / sqrt(tot) : S(0);
+        sscl[0] = tot > S(0) ? S(1) / tot : S(0);
     }
     __syncthreads();
 
-    // ---- step 2: scale to unit norm ----
+    // ---- step 2: scale to 1-norm = 1 ----
     const S scl = sscl[0];
     for(int i = tid; i < n; i += MAX_THDS)
         Vb[i + (size_t)j * ldv] *= T(scl);
     __syncthreads();
 
-    // ---- step 3: find argmax |V[i,j]|? (after scaling) ----
+    // ---- step 3: find argmax |V[i,j]|^2 (after scaling) ----
     S lmax = S(0);
     int lk = 0;
     for(int i = tid; i < n; i += MAX_THDS)
@@ -451,7 +451,7 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
     }
     __syncthreads();
 
-    // ---- step 4: apply phase rotation ----
+    // ---- step 4: phase-rotate so dominant entry is real+positive (preserves 1-norm) ----
     const T phase = sphase[0];
     const int k = sk[0];
     for(int i = tid; i < n; i += MAX_THDS)
@@ -467,10 +467,10 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
 // GPU kernel: normalize real eigenvectors (float/double)
 // blockIdx.x = eigenvalue index i, blockIdx.y = batch index bid.
 // wi[i] tells us which case applies:
-//   wi[i] == 0: real eigenvalue -> scale column i to unit norm.
+//   wi[i] == 0: real eigenvalue -> scale column i to 1-norm = 1.
 //   wi[i]  > 0: first of a conjugate pair -> scale both columns i and i+1
-//               and apply a Givens rotation so that position argmax has zero
-//               imaginary part (i.e. column i+1 entry is zeroed there).
+//               by 1/max(sum|col_i|, sum|col_{i+1}|) so that the larger
+//               column has 1-norm = 1 and the two are consistently scaled.
 //   wi[i]  < 0: second of a conjugate pair -> skip (handled with i-1).
 // Only called for real T (float, double).
 // ============================================================================
@@ -513,16 +513,16 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
 
     if(wii == T(0))
     {
-        // ---- real eigenvalue: scale column i to unit norm ----
-        T nrm2 = 0;
+        // ---- real eigenvalue: scale column i to 1-norm = 1 ----
+        T lsum = T(0);
         for(int k = tid; k < n; k += MAX_THDS)
         {
             T v = Vb[k + (size_t)i * ldv];
-            nrm2 += v * v;
+            lsum += (v < T(0)) ? -v : v;
         }
-        reduce_wave_sum(nrm2);
+        reduce_wave_sum(lsum);
         if(tid % warpSize == 0)
-            snrm[tid / warpSize] = nrm2;
+            snrm[tid / warpSize] = lsum;
         __syncthreads();
 
         if(tid == 0)
@@ -530,7 +530,7 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
             T tot = snrm[0];
             for(int r = 1; r < MAX_THDS / warpSize; r++)
                 tot += snrm[r];
-            sscl[0] = tot > T(0) ? T(1) / sqrt(tot) : T(0);
+            sscl[0] = tot > T(0) ? T(1) / tot : T(0);
         }
         __syncthreads();
 
@@ -540,26 +540,35 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
     }
     else
     {
-        // ---- complex conjugate pair: normalize columns i and i+1 jointly ----
-        // norm? = sum_k( col_i[k]? + col_{i+1}[k]? )
-        T nrm2 = 0;
+        // ---- complex conjugate pair: scale both columns by 1/max(sum|col_i|, sum|col_{i+1}|)
+        //      so the larger column has 1-norm = 1 and the pair is consistently scaled. ----
+        T lsum_re = T(0), lsum_im = T(0);
         for(int k = tid; k < n; k += MAX_THDS)
         {
             T vi = Vb[k + (size_t)i * ldv];
             T vi1 = Vb[k + (size_t)(i + 1) * ldv];
-            nrm2 += vi * vi + vi1 * vi1;
+            lsum_re += (vi < T(0)) ? -vi : vi;
+            lsum_im += (vi1 < T(0)) ? -vi1 : vi1;
         }
-        reduce_wave_sum(nrm2);
+        reduce_wave_sum(lsum_re);
+        reduce_wave_sum(lsum_im);
         if(tid % warpSize == 0)
-            snrm[tid / warpSize] = nrm2;
+        {
+            snrm[tid / warpSize] = lsum_re;
+            smx[tid / warpSize] = lsum_im;
+        }
         __syncthreads();
 
         if(tid == 0)
         {
-            T tot = snrm[0];
+            T tot_re = snrm[0], tot_im = smx[0];
             for(int r = 1; r < MAX_THDS / warpSize; r++)
-                tot += snrm[r];
-            sscl[0] = tot > T(0) ? T(1) / sqrt(tot) : T(0);
+            {
+                tot_re += snrm[r];
+                tot_im += smx[r];
+            }
+            T mx = (tot_re > tot_im) ? tot_re : tot_im;
+            sscl[0] = mx > T(0) ? T(1) / mx : T(0);
         }
         __syncthreads();
 
@@ -568,58 +577,6 @@ ROCSOLVER_KERNEL void __launch_bounds__(MAX_THDS)
         {
             Vb[k + (size_t)i * ldv] *= scl;
             Vb[k + (size_t)(i + 1) * ldv] *= scl;
-        }
-        __syncthreads();
-
-        // find argmax k of col_i[k]? + col_{i+1}[k]?
-        T lmax = T(0);
-        int lk = 0;
-        for(int k = tid; k < n; k += MAX_THDS)
-        {
-            T vi = Vb[k + (size_t)i * ldv];
-            T vi1 = Vb[k + (size_t)(i + 1) * ldv];
-            T m2 = vi * vi + vi1 * vi1;
-            if(m2 > lmax)
-            {
-                lmax = m2;
-                lk = k;
-            }
-        }
-        smx[tid] = lmax;
-        sidx[tid] = lk;
-        __syncthreads();
-
-        if(tid == 0)
-        {
-            T gmax = T(0);
-            int gk = 0;
-            for(int r = 0; r < MAX_THDS; r++)
-            {
-                if(smx[r] > gmax)
-                {
-                    gmax = smx[r];
-                    gk = sidx[r];
-                }
-            }
-            sk[0] = gk;
-            T a = Vb[gk + (size_t)i * ldv];
-            T b = Vb[gk + (size_t)(i + 1) * ldv];
-            T mag = sqrt(gmax);
-            scs[0] = mag > T(0) ? a / mag : T(1);
-            ssn[0] = mag > T(0) ? b / mag : T(0);
-        }
-        __syncthreads();
-
-        // apply Givens rotation to both columns
-        T cs = scs[0];
-        T sn = ssn[0];
-        int kk = sk[0];
-        for(int k = tid; k < n; k += MAX_THDS)
-        {
-            T vi = Vb[k + (size_t)i * ldv];
-            T vi1 = Vb[k + (size_t)(i + 1) * ldv];
-            Vb[k + (size_t)i * ldv] = cs * vi + sn * vi1;
-            Vb[k + (size_t)(i + 1) * ldv] = (k == kk) ? T(0) : (-sn * vi + cs * vi1);
         }
     }
 }
@@ -753,23 +710,23 @@ void rocsolver_geev_getMemorySize(const rocblas_evect jobvl,
     if(n == 0 || batch_count == 0)
         return;
 
-    // Use batch_count=1 for workspace computation (prototype: non-batched only)
-    const I bc = 1;
-
     // Query GEHRD workspace sizes (worst case: ilo=1, ihi=n)
     size_t unused, s_gw, s_gn, s_gd, s_gF, s_gv, s_gY;
-    rocsolver_gehrd_getMemorySize<false, T>(n, I(1), n, bc, &unused, &s_gw, &s_gn, &s_gd, &s_gF,
-                                            &s_gv, &s_gY);
+    rocsolver_gehrd_getMemorySize<BATCHED, T>(n, I(1), n, batch_count, &unused, &s_gw, &s_gn, &s_gd,
+                                              &s_gF, &s_gv, &s_gY);
 
     // Query ORGHR workspace sizes (worst case: ilo=1, ihi=n)
     size_t s_ow, s_oa, s_ot, s_owA;
-    rocsolver_orghr_unghr_getMemorySize<false, T>(n, I(1), n, bc, &unused, &s_ow, &s_oa, &s_ot,
-                                                  &s_owA);
+    rocsolver_orghr_unghr_getMemorySize<false, T>(n, I(1), n, batch_count, &unused, &s_ow, &s_oa,
+                                                  &s_ot, &s_owA);
 
-    // tau is exclusive: needed across GEHRD and ORGHR
-    // Z is exclusive: needed for Q copy and download (only when vectors are requested)
-    size_t s_tau = sizeof(T) * static_cast<size_t>(std::max<I>(n - 1, 1));
-    size_t s_Z = wantvec ? sizeof(T) * static_cast<size_t>(n) * static_cast<size_t>(n) : 0;
+    // tau: one (n-1)-element slice per batch element
+    // Z: one n*n matrix per batch element (only when vectors are requested)
+    size_t s_tau
+        = sizeof(T) * static_cast<size_t>(std::max<I>(n - 1, 1)) * static_cast<size_t>(batch_count);
+    size_t s_Z = wantvec ? sizeof(T) * static_cast<size_t>(n) * static_cast<size_t>(n)
+            * static_cast<size_t>(batch_count)
+                         : 0;
 
     work_helper->assign_sizes({{"tau", s_tau}, {"Z", s_Z}});
 
@@ -796,11 +753,11 @@ rocblas_status rocsolver_geev_template(rocblas_handle handle,
                                        const rocblas_stride strideWr,
                                        T* wi,
                                        const rocblas_stride strideWi,
-                                       T* VL,
+                                       U VL,
                                        const rocblas_stride shiftVL,
                                        const I ldvl,
                                        const rocblas_stride strideVL,
-                                       T* VR,
+                                       U VR,
                                        const rocblas_stride shiftVR,
                                        const I ldvr,
                                        const rocblas_stride strideVR,
@@ -811,25 +768,21 @@ rocblas_status rocsolver_geev_template(rocblas_handle handle,
     ROCSOLVER_ENTER("geev", "jobvl:", jobvl, "jobvr:", jobvr, "n:", n, "lda:", lda, "ldvl:", ldvl,
                     "ldvr:", ldvr, "bc:", batch_count);
 
-    // Prototype limitation: batched not yet supported
-    if(batch_count > 1)
-        return rocblas_status_not_implemented;
-
     if(!batch_count)
         return rocblas_status_success;
 
     hipStream_t stream;
     rocblas_get_stream(handle, &stream);
 
-    // Write info=0 to device
-    const rocblas_int blocksReset = 1;
+    // Write info=0 to device for all batches
+    const rocblas_int blocksReset = (static_cast<rocblas_int>(batch_count) - 1) / BS1 + 1;
     ROCSOLVER_LAUNCH_KERNEL(reset_info, dim3(blocksReset, 1, 1), dim3(BS1, 1, 1), 0, stream, info,
                             batch_count, 0);
 
     if(n == 0)
         return rocblas_status_success;
 
-    // Extract workspace pointers from helper
+    // Extract workspace pointers
     T* scalars = work_helper->get_scalars<T>();
     T* tau_dev = work_helper->at<T>("tau");
     T* Z_dev = work_helper->at<T>("Z");
@@ -855,194 +808,244 @@ rocblas_status rocsolver_geev_template(rocblas_handle handle,
     const bool wantvr = (jobvr == rocblas_evect_original);
     const bool wantvec = wantvl || wantvr;
 
+    // For BATCHED=true, A/VL/VR are T* const* arrays stored in device memory.
+    // Dereferencing them on the host to get per-batch device pointers would read device
+    // memory from the host.  Copy the pointer arrays to host once so the loops below
+    // can feed the per-batch device pointers directly to hipMemcpy.
+    std::vector<T*> hA_ptrs, hVL_ptrs, hVR_ptrs;
+    if constexpr(BATCHED)
+    {
+        hA_ptrs.resize(batch_count);
+        HIP_CHECK(hipMemcpy(hA_ptrs.data(), A, static_cast<size_t>(batch_count) * sizeof(T*),
+                            hipMemcpyDeviceToHost));
+        if(wantvr && VR)
+        {
+            hVR_ptrs.resize(batch_count);
+            HIP_CHECK(hipMemcpy(hVR_ptrs.data(), VR, static_cast<size_t>(batch_count) * sizeof(T*),
+                                hipMemcpyDeviceToHost));
+        }
+        if(wantvl && VL)
+        {
+            hVL_ptrs.resize(batch_count);
+            HIP_CHECK(hipMemcpy(hVL_ptrs.data(), VL, static_cast<size_t>(batch_count) * sizeof(T*),
+                                hipMemcpyDeviceToHost));
+        }
+    }
+
+    // Helpers that return the device pointer to batch element b's matrix, safe on the host.
+    auto get_dA = [&](I b) -> T* {
+        if constexpr(BATCHED)
+            return hA_ptrs[static_cast<size_t>(b)] + shiftA;
+        else
+            return A + static_cast<rocblas_stride>(b) * strideA + shiftA;
+    };
+    auto get_dVR = [&](I b) -> T* {
+        if constexpr(BATCHED)
+            return hVR_ptrs[static_cast<size_t>(b)] + shiftVR;
+        else
+            return VR + static_cast<rocblas_stride>(b) * strideVR + shiftVR;
+    };
+    auto get_dVL = [&](I b) -> T* {
+        if constexpr(BATCHED)
+            return hVL_ptrs[static_cast<size_t>(b)] + shiftVL;
+        else
+            return VL + static_cast<rocblas_stride>(b) * strideVL + shiftVL;
+    };
+
     const int n_i = static_cast<int>(n);
     const int lda_i = static_cast<int>(lda);
+    const rocblas_stride strideTau = static_cast<rocblas_stride>(std::max<I>(n - 1, 1));
+    const rocblas_stride strideZ = static_cast<rocblas_stride>(n) * static_cast<rocblas_stride>(n);
     const size_t a_elems = static_cast<size_t>(lda) * static_cast<size_t>(n);
 
-    // Get device pointer for A (non-batched, non-strided)
-    T* dA = reinterpret_cast<T*>(A) + shiftA;
+    // Per-batch GEBAL outputs needed by the subsequent CPU LAPACK calls
+    std::vector<int> ilo_all(batch_count, 1), ihi_all(batch_count, n_i);
+    std::vector<std::vector<S>> scale_all(batch_count, std::vector<S>(n_i));
+    std::vector<bool> gebal_failed(batch_count, false);
 
-    // ---- Step 1: D2H copy of A for GEBAL ----
+    // Host scratch reused across batch iterations
     std::vector<T> hA(a_elems);
-    HIP_CHECK(hipMemcpyAsync(hA.data(), dA, a_elems * sizeof(T), hipMemcpyDeviceToHost, stream));
-    HIP_CHECK(hipStreamSynchronize(stream));
-
-    // ---- Step 2: CPU LAPACK GEBAL ----
-    int ilo = 1, ihi = n_i, gebal_info = 0;
-    std::vector<S> scale(static_cast<size_t>(n));
-    call_gebal<T, S>(n_i, hA.data(), lda_i, ilo, ihi, scale.data(), gebal_info);
-    if(gebal_info != 0)
-    {
-        I info_h = static_cast<I>(gebal_info);
-        HIP_CHECK(hipMemcpyAsync(info, &info_h, sizeof(I), hipMemcpyHostToDevice, stream));
-        HIP_CHECK(hipStreamSynchronize(stream));
-        return rocblas_status_success;
-    }
-
-    // ---- Step 3: H2D upload balanced A ----
-    HIP_CHECK(hipMemcpyAsync(dA, hA.data(), a_elems * sizeof(T), hipMemcpyHostToDevice, stream));
-    HIP_CHECK(hipStreamSynchronize(stream));
-
-    // ---- Step 4: GPU GEHRD ----
-    ROCBLAS_CHECK(rocsolver_gehrd_template<false, false, T>(
-        handle, n, static_cast<I>(ilo), static_cast<I>(ihi), A, shiftA, lda, strideA, tau_dev,
-        rocblas_stride(0), I(1), scalars, gehrd_work, gehrd_norms, gehrd_diag, gehrd_F,
-        gehrd_workvec, gehrd_Y));
-    HIP_CHECK(hipStreamSynchronize(stream));
-
-    // ---- Step 5: D2D copy A -> Z, GPU ORGHR ----
-    // After GEHRD: A contains Hessenberg form (upper part) + reflectors (lower part).
-    // We copy A to Z_dev, then run ORGHR on Z_dev to produce Q.
-    // A retains the Hessenberg form for HSEQR.
-    if(wantvec)
-    {
-        HIP_CHECK(hipMemcpy2DAsync(Z_dev, (size_t)n * sizeof(T), // dst (Z), pitch = n cols
-                                   dA, (size_t)lda * sizeof(T), // src (A), pitch = lda cols
-                                   (size_t)n * sizeof(T), // width: n elements per row
-                                   (size_t)n, // height: n rows
-                                   hipMemcpyDeviceToDevice, stream));
-        HIP_CHECK(hipStreamSynchronize(stream));
-
-        ROCBLAS_CHECK(rocsolver_orghr_unghr_template<false, false, T>(
-            handle, n, static_cast<I>(ilo), static_cast<I>(ihi), Z_dev, rocblas_stride(0), n,
-            rocblas_stride(0), tau_dev, rocblas_stride(0), I(1), scalars, orghr_work, orghr_abyx,
-            orghr_trfact, orghr_workArr));
-        HIP_CHECK(hipStreamSynchronize(stream));
-    }
-
-    // ---- Step 6: D2H download H (Hessenberg) and Q ----
     std::vector<T> hH(static_cast<size_t>(n_i) * n_i);
-    // Download A (Hessenberg form) in square nxn layout
-    HIP_CHECK(hipMemcpy2DAsync(hH.data(), (size_t)n_i * sizeof(T), dA, (size_t)lda * sizeof(T),
-                               (size_t)n_i * sizeof(T), (size_t)n_i, hipMemcpyDeviceToHost, stream));
-
-    std::vector<T> hQ;
-    if(wantvec)
-    {
-        hQ.resize(static_cast<size_t>(n_i) * n_i);
-        HIP_CHECK(hipMemcpy2DAsync(hQ.data(), (size_t)n_i * sizeof(T), Z_dev, (size_t)n * sizeof(T),
-                                   (size_t)n_i * sizeof(T), (size_t)n_i, hipMemcpyDeviceToHost,
-                                   stream));
-    }
-    HIP_CHECK(hipStreamSynchronize(stream));
-
-    // Zero out strict lower triangle of hH (below first subdiagonal) -- GEHRD stores
-    // reflector vectors there, but HSEQR requires a valid upper-Hessenberg matrix.
-    for(int j = 0; j < n_i - 2; ++j)
-        for(int i = j + 2; i < n_i; ++i)
-            hH[i + (size_t)j * n_i] = T(0);
-
-    // ---- Step 7: CPU LAPACK HSEQR ----
-    // hH: nxn, ldh=n. hQ: nxn, ldz=n (Q from ORGHR, used as initial Z for HSEQR).
-    std::vector<T> hWr(static_cast<size_t>(n_i));
-    std::vector<S> hWi(
-        static_cast<size_t>(n_i)); // imaginary parts for real T; allocated but unused for complex T
-
-    int hseqr_info = 0;
-    {
-        const char job = 'S';
-        const char compz = wantvec ? 'V' : 'N';
-        int lwork_q = -1;
-        T wq;
-        call_hseqr(job, compz, n_i, ilo, ihi, hH.data(), n_i, hWr.data(), hWi.data(),
-                   wantvec ? hQ.data() : nullptr, wantvec ? n_i : 1, &wq, lwork_q, hseqr_info);
-        lwork_q = static_cast<int>(std::real(wq));
-        lwork_q = std::max(1, lwork_q);
-        std::vector<T> work(lwork_q);
-        hseqr_info = 0;
-        call_hseqr(job, compz, n_i, ilo, ihi, hH.data(), n_i, hWr.data(), hWi.data(),
-                   wantvec ? hQ.data() : nullptr, wantvec ? n_i : 1, work.data(), lwork_q,
-                   hseqr_info);
-    }
-
-    // Upload eigenvalues and info even on HSEQR failure (partial results)
-    HIP_CHECK(hipMemcpyAsync(wr, hWr.data(), (size_t)n_i * sizeof(T), hipMemcpyHostToDevice, stream));
-    if constexpr(!rocblas_is_complex<T>)
-    {
-        HIP_CHECK(
-            hipMemcpyAsync(wi, hWi.data(), (size_t)n_i * sizeof(S), hipMemcpyHostToDevice, stream));
-    }
-
-    if(hseqr_info != 0)
-    {
-        I info_h = static_cast<I>(hseqr_info);
-        HIP_CHECK(hipMemcpyAsync(info, &info_h, sizeof(I), hipMemcpyHostToDevice, stream));
-        HIP_CHECK(hipStreamSynchronize(stream));
-        return rocblas_status_success;
-    }
-
-    // ---- Step 8: CPU LAPACK TREVC + GEBAK ----
-    int trevc_info = 0;
-
-    // work size: 3*n for real TREVC, 2*n for complex TREVC
+    std::vector<T> hQ(wantvec ? static_cast<size_t>(n_i) * n_i : 1);
+    std::vector<T> hWr(n_i);
+    std::vector<S> hWi(n_i);
+    std::vector<T> hVR(wantvr ? static_cast<size_t>(ldvr) * n_i : 1);
+    std::vector<T> hVL(wantvl ? static_cast<size_t>(ldvl) * n_i : 1);
     const int trevc_lwork = rocblas_is_complex<T> ? 2 * n_i : 3 * n_i;
     std::vector<T> trevc_work(trevc_lwork);
-    std::vector<S> trevc_rwork(n_i); // used by complex TREVC; allocated but unused for real T
+    std::vector<S> trevc_rwork(n_i);
 
-    if(wantvr)
+    // HSEQR workspace query once (worst case ilo=1, ihi=n covers all batches)
+    int hseqr_lwork;
     {
-        std::vector<T> hVR(static_cast<size_t>(ldvr) * n_i);
-        for(int j = 0; j < n_i; ++j)
-            for(int i = 0; i < n_i; ++i)
-                hVR[i + (size_t)j * ldvr] = hQ[i + (size_t)j * n_i];
-
-        int m_trevc = 0;
-        char side = 'R';
-        call_trevc(side, n_i, hH.data(), n_i, (T*)nullptr, 1, hVR.data(), static_cast<int>(ldvr),
-                   n_i, m_trevc, trevc_work.data(), trevc_rwork.data(), trevc_info);
-
-        int gebak_info = 0;
-        call_gebak(side, n_i, ilo, ihi, scale.data(), n_i, hVR.data(), static_cast<int>(ldvr),
-                   gebak_info);
-
-        T* dVR = VR + shiftVR;
-        HIP_CHECK(hipMemcpy2DAsync(dVR, (size_t)ldvr * sizeof(T), hVR.data(),
-                                   (size_t)ldvr * sizeof(T), (size_t)n_i * sizeof(T), (size_t)n_i,
-                                   hipMemcpyHostToDevice, stream));
-        // Sync ensures pageable H2D upload is visible to the normalization kernel.
-        HIP_CHECK(hipStreamSynchronize(stream));
-        if constexpr(rocblas_is_complex<T>)
-            geev_normalize_eigvecs(handle, n_i, dVR, static_cast<int>(ldvr), strideVR,
-                                   static_cast<int>(batch_count));
-        else
-            geev_normalize_real_eigvecs(handle, n_i, dVR, static_cast<int>(ldvr), strideVR,
-                                        static_cast<int>(batch_count), wi, strideWi);
+        int lwork_q = -1, dummy_info = 0;
+        T wq = T(0);
+        call_hseqr('S', wantvec ? 'V' : 'N', n_i, 1, n_i, hH.data(), n_i, hWr.data(), hWi.data(),
+                   wantvec ? hQ.data() : nullptr, wantvec ? n_i : 1, &wq, lwork_q, dummy_info);
+        hseqr_lwork = std::max(1, static_cast<int>(std::real(wq)));
     }
+    std::vector<T> hseqr_work(hseqr_lwork);
 
-    if(wantvl)
+    // ---- Loop 1: D2H + CPU GEBAL + H2D (per batch) ----
+    for(I b = 0; b < batch_count; b++)
     {
-        std::vector<T> hVL(static_cast<size_t>(ldvl) * n_i);
-        for(int j = 0; j < n_i; ++j)
-            for(int i = 0; i < n_i; ++i)
-                hVL[i + (size_t)j * ldvl] = hQ[i + (size_t)j * n_i];
-
-        int m_trevc = 0;
-        char side = 'L';
-        call_trevc(side, n_i, hH.data(), n_i, hVL.data(), static_cast<int>(ldvl), (T*)nullptr, 1,
-                   n_i, m_trevc, trevc_work.data(), trevc_rwork.data(), trevc_info);
-
-        int gebak_info = 0;
-        call_gebak(side, n_i, ilo, ihi, scale.data(), n_i, hVL.data(), static_cast<int>(ldvl),
-                   gebak_info);
-
-        T* dVL = VL + shiftVL;
-        HIP_CHECK(hipMemcpy2DAsync(dVL, (size_t)ldvl * sizeof(T), hVL.data(),
-                                   (size_t)ldvl * sizeof(T), (size_t)n_i * sizeof(T), (size_t)n_i,
-                                   hipMemcpyHostToDevice, stream));
-        // Sync ensures pageable H2D upload is visible to the normalization kernel.
+        T* dA_b = get_dA(b);
+        HIP_CHECK(hipMemcpyAsync(hA.data(), dA_b, a_elems * sizeof(T), hipMemcpyDeviceToHost, stream));
         HIP_CHECK(hipStreamSynchronize(stream));
-        if constexpr(rocblas_is_complex<T>)
-            geev_normalize_eigvecs(handle, n_i, dVL, static_cast<int>(ldvl), strideVL,
-                                   static_cast<int>(batch_count));
-        else
-            geev_normalize_real_eigvecs(handle, n_i, dVL, static_cast<int>(ldvl), strideVL,
-                                        static_cast<int>(batch_count), wi, strideWi);
-    }
 
-    // Upload info=0 (success)
-    I info_h = 0;
-    HIP_CHECK(hipMemcpyAsync(info, &info_h, sizeof(I), hipMemcpyHostToDevice, stream));
+        int gebal_info = 0;
+        call_gebal<T, S>(n_i, hA.data(), lda_i, ilo_all[b], ihi_all[b], scale_all[b].data(),
+                         gebal_info);
+        if(gebal_info != 0)
+        {
+            gebal_failed[b] = true;
+            I info_h = static_cast<I>(gebal_info);
+            HIP_CHECK(hipMemcpyAsync(info + b, &info_h, sizeof(I), hipMemcpyHostToDevice, stream));
+            HIP_CHECK(hipStreamSynchronize(stream));
+            continue;
+        }
+
+        HIP_CHECK(hipMemcpyAsync(dA_b, hA.data(), a_elems * sizeof(T), hipMemcpyHostToDevice, stream));
+    }
     HIP_CHECK(hipStreamSynchronize(stream));
+
+    // ---- GPU GEHRD for all batches ----
+    ROCBLAS_CHECK(rocsolver_gehrd_template<BATCHED, STRIDED, T>(
+        handle, n, I(1), n, A, shiftA, lda, strideA, tau_dev, strideTau, batch_count, scalars,
+        gehrd_work, gehrd_norms, gehrd_diag, gehrd_F, gehrd_workvec, gehrd_Y));
+    HIP_CHECK(hipStreamSynchronize(stream));
+
+    // ---- Loop 2: D2D copy A->Z per batch, then GPU ORGHR for all batches ----
+    if(wantvec)
+    {
+        for(I b = 0; b < batch_count; b++)
+        {
+            T* dA_b = get_dA(b);
+            T* dZ_b = Z_dev + static_cast<size_t>(b) * strideZ;
+            HIP_CHECK(hipMemcpy2DAsync(dZ_b, static_cast<size_t>(n) * sizeof(T), dA_b,
+                                       static_cast<size_t>(lda) * sizeof(T),
+                                       static_cast<size_t>(n) * sizeof(T), static_cast<size_t>(n),
+                                       hipMemcpyDeviceToDevice, stream));
+        }
+        HIP_CHECK(hipStreamSynchronize(stream));
+
+        ROCBLAS_CHECK(rocsolver_orghr_unghr_template<false, true, T>(
+            handle, n, I(1), n, Z_dev, rocblas_stride(0), n, strideZ, tau_dev, strideTau,
+            batch_count, scalars, orghr_work, orghr_abyx, orghr_trfact, orghr_workArr));
+        HIP_CHECK(hipStreamSynchronize(stream));
+    }
+
+    // ---- Loop 3: D2H + CPU HSEQR/TREVC/GEBAK + H2D (per batch) ----
+    for(I b = 0; b < batch_count; b++)
+    {
+        if(gebal_failed[b])
+            continue;
+
+        T* dA_b = get_dA(b);
+        T* dZ_b = wantvec ? Z_dev + static_cast<size_t>(b) * strideZ : nullptr;
+        T* dVR_b = wantvr ? get_dVR(b) : nullptr;
+        T* dVL_b = wantvl ? get_dVL(b) : nullptr;
+
+        // D2H: Hessenberg from dA_b, Q from dZ_b
+        HIP_CHECK(hipMemcpy2DAsync(hH.data(), static_cast<size_t>(n_i) * sizeof(T), dA_b,
+                                   static_cast<size_t>(lda) * sizeof(T),
+                                   static_cast<size_t>(n_i) * sizeof(T), static_cast<size_t>(n_i),
+                                   hipMemcpyDeviceToHost, stream));
+        if(wantvec)
+            HIP_CHECK(hipMemcpyAsync(hQ.data(), dZ_b, static_cast<size_t>(n_i) * n_i * sizeof(T),
+                                     hipMemcpyDeviceToHost, stream));
+        HIP_CHECK(hipStreamSynchronize(stream));
+
+        // Zero strict lower Hessenberg portion (GEHRD stores reflectors there)
+        for(int j = 0; j < n_i - 2; ++j)
+            for(int i = j + 2; i < n_i; ++i)
+                hH[i + static_cast<size_t>(j) * n_i] = T(0);
+
+        // CPU HSEQR -- use 1..n bounds since GEHRD(1,n) reduced the full matrix
+        int hseqr_info = 0;
+        call_hseqr('S', wantvec ? 'V' : 'N', n_i, 1, n_i, hH.data(), n_i, hWr.data(), hWi.data(),
+                   wantvec ? hQ.data() : nullptr, wantvec ? n_i : 1, hseqr_work.data(), hseqr_lwork,
+                   hseqr_info);
+
+        // Upload eigenvalues even on HSEQR failure (partial results)
+        HIP_CHECK(hipMemcpyAsync(wr + b * strideWr, hWr.data(), static_cast<size_t>(n_i) * sizeof(T),
+                                 hipMemcpyHostToDevice, stream));
+        if constexpr(!rocblas_is_complex<T>)
+            HIP_CHECK(hipMemcpyAsync(wi + b * strideWi, hWi.data(),
+                                     static_cast<size_t>(n_i) * sizeof(S), hipMemcpyHostToDevice,
+                                     stream));
+
+        if(hseqr_info != 0)
+        {
+            I info_h = static_cast<I>(hseqr_info);
+            HIP_CHECK(hipMemcpyAsync(info + b, &info_h, sizeof(I), hipMemcpyHostToDevice, stream));
+            HIP_CHECK(hipStreamSynchronize(stream));
+            continue;
+        }
+
+        // CPU TREVC + GEBAK for right eigenvectors
+        if(wantvr)
+        {
+            for(int j = 0; j < n_i; ++j)
+                for(int i = 0; i < n_i; ++i)
+                    hVR[i + static_cast<size_t>(j) * ldvr] = hQ[i + static_cast<size_t>(j) * n_i];
+
+            int m_trevc = 0, trevc_info = 0;
+            call_trevc('R', n_i, hH.data(), n_i, (T*)nullptr, 1, hVR.data(), static_cast<int>(ldvr),
+                       n_i, m_trevc, trevc_work.data(), trevc_rwork.data(), trevc_info);
+
+            int gebak_info = 0;
+            call_gebak('R', n_i, ilo_all[b], ihi_all[b], scale_all[b].data(), n_i, hVR.data(),
+                       static_cast<int>(ldvr), gebak_info);
+
+            HIP_CHECK(hipMemcpy2DAsync(dVR_b, static_cast<size_t>(ldvr) * sizeof(T), hVR.data(),
+                                       static_cast<size_t>(ldvr) * sizeof(T),
+                                       static_cast<size_t>(n_i) * sizeof(T),
+                                       static_cast<size_t>(n_i), hipMemcpyHostToDevice, stream));
+            HIP_CHECK(hipStreamSynchronize(stream));
+            if constexpr(rocblas_is_complex<T>)
+                geev_normalize_eigvecs(handle, n_i, dVR_b, static_cast<int>(ldvr),
+                                       rocblas_stride(0), 1);
+            else
+                geev_normalize_real_eigvecs(handle, n_i, dVR_b, static_cast<int>(ldvr),
+                                            rocblas_stride(0), 1, wi + b * strideWi,
+                                            rocblas_stride(0));
+        }
+
+        // CPU TREVC + GEBAK for left eigenvectors
+        if(wantvl)
+        {
+            for(int j = 0; j < n_i; ++j)
+                for(int i = 0; i < n_i; ++i)
+                    hVL[i + static_cast<size_t>(j) * ldvl] = hQ[i + static_cast<size_t>(j) * n_i];
+
+            int m_trevc = 0, trevc_info = 0;
+            call_trevc('L', n_i, hH.data(), n_i, hVL.data(), static_cast<int>(ldvl), (T*)nullptr, 1,
+                       n_i, m_trevc, trevc_work.data(), trevc_rwork.data(), trevc_info);
+
+            int gebak_info = 0;
+            call_gebak('L', n_i, ilo_all[b], ihi_all[b], scale_all[b].data(), n_i, hVL.data(),
+                       static_cast<int>(ldvl), gebak_info);
+
+            HIP_CHECK(hipMemcpy2DAsync(dVL_b, static_cast<size_t>(ldvl) * sizeof(T), hVL.data(),
+                                       static_cast<size_t>(ldvl) * sizeof(T),
+                                       static_cast<size_t>(n_i) * sizeof(T),
+                                       static_cast<size_t>(n_i), hipMemcpyHostToDevice, stream));
+            HIP_CHECK(hipStreamSynchronize(stream));
+            if constexpr(rocblas_is_complex<T>)
+                geev_normalize_eigvecs(handle, n_i, dVL_b, static_cast<int>(ldvl),
+                                       rocblas_stride(0), 1);
+            else
+                geev_normalize_real_eigvecs(handle, n_i, dVL_b, static_cast<int>(ldvl),
+                                            rocblas_stride(0), 1, wi + b * strideWi,
+                                            rocblas_stride(0));
+        }
+
+        // Upload info=0 for this batch element
+        I info_h = 0;
+        HIP_CHECK(hipMemcpyAsync(info + b, &info_h, sizeof(I), hipMemcpyHostToDevice, stream));
+        HIP_CHECK(hipStreamSynchronize(stream));
+    }
 
     return rocblas_status_success;
 }

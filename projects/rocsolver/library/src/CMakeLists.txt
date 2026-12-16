@@ -175,6 +175,8 @@ set(rocsolver_lapack_source
   lapack/roclapack_gehrd_strided_batched.cpp
   #### General Non-Symmetric Eigensolver (prototype) ####
   lapack/roclapack_geev.cpp
+  lapack/roclapack_geev_batched.cpp
+  lapack/roclapack_geev_strided_batched.cpp
   #### Singular Value Decomposition ####
   ######################################
   #- classic

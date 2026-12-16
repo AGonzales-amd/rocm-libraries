@@ -120,7 +120,7 @@ void geev_checkBadArgs(const rocblas_handle handle,
                           rocblas_status_success);
 }
 
-template <typename T, typename I = rocblas_int>
+template <bool BATCHED, bool STRIDED, typename T, typename I = rocblas_int>
 void testing_geev_bad_arg()
 {
     // safe arguments
@@ -157,7 +157,7 @@ void testing_geev_bad_arg()
     CHECK_HIP_ERROR(dWr.memcheck());
     CHECK_HIP_ERROR(dInfo.memcheck());
 
-    // check bad arguments
+    // check bad arguments (non-batched path only)
     geev_checkBadArgs<T, I>(handle, rocblas_evect_none, rocblas_evect_none, n, dA.data(), lda,
                             dWr.data(), dWi.data(), dVL.data(), ldvl, dVR.data(), ldvr, dInfo.data());
     // additionally covers ldvl/ldvr invalid-size checks
@@ -225,15 +225,15 @@ static void geev_build_W(rocblas_int n, const T* Wr, const T* Wi, T* W, bool con
     }
 }
 
-template <typename T, typename I, typename Td, typename Id, typename Th, typename Ih>
+template <bool STRIDED, typename T, typename I, typename Td, typename Wd, typename Id, typename Th, typename Wh, typename Ih>
 void geev_getError(const rocblas_handle handle,
                    const rocblas_evect jobvl,
                    const rocblas_evect jobvr,
                    const I n,
                    Td& dA,
                    const I lda,
-                   Td& dWr,
-                   Td& dWi,
+                   Wd& dWr,
+                   Wd& dWi,
                    Td& dVL,
                    const I ldvl,
                    Td& dVR,
@@ -241,8 +241,8 @@ void geev_getError(const rocblas_handle handle,
                    Id& dInfo,
                    const rocblas_int bc,
                    Th& hA,
-                   Th& hWr,
-                   Th& hWi,
+                   Wh& hWr,
+                   Wh& hWi,
                    Th& hVL,
                    Th& hVR,
                    Ih& hInfo,
@@ -277,8 +277,16 @@ void geev_getError(const rocblas_handle handle,
             hAcpy[b][k] = hA[b][k];
 
     // GPU execution
-    CHECK_ROCBLAS_ERROR(rocsolver_geev(handle, jobvl, jobvr, n, dA.data(), lda, dWr.data(),
-                                       dWi.data(), dVL.data(), ldvl, dVR.data(), ldvr, dInfo.data()));
+    rocblas_stride stA = rocblas_stride(lda) * n;
+    rocblas_stride stWr = rocblas_stride(n);
+    rocblas_stride stWi = rocblas_stride(n);
+    rocblas_stride stVL
+        = (jobvl == rocblas_evect_original) ? rocblas_stride(ldvl) * n : rocblas_stride(1);
+    rocblas_stride stVR
+        = (jobvr == rocblas_evect_original) ? rocblas_stride(ldvr) * n : rocblas_stride(1);
+    CHECK_ROCBLAS_ERROR(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, dA.data(), lda, stA,
+                                       dWr.data(), stWr, dWi.data(), stWi, dVL.data(), ldvl, stVL,
+                                       dVR.data(), ldvr, stVR, dInfo.data(), bc));
 
     // download GPU results
     CHECK_HIP_ERROR(hWr.transfer_from(dWr));
@@ -447,7 +455,7 @@ void geev_getError(const rocblas_handle handle,
         }
 
         //--------------------
-        // Check 3: Right eigenvector normalization: | norm( VR ) - 1 |.
+        // Check 3: Right eigenvector normalization: 1-norm of VR = 1 (each column has 1-norm = 1).
         if(wantvr && n > 0)
         {
             CHECK_ROCBLAS_ERROR(
@@ -457,7 +465,7 @@ void geev_getError(const rocblas_handle handle,
         }
 
         //--------------------
-        // Check 4: Left eigenvector normalization: | norm( VL ) - 1 |.
+        // Check 4: Left eigenvector normalization: 1-norm of VL = 1 (each column has 1-norm = 1).
         if(wantvl && n > 0)
         {
             CHECK_ROCBLAS_ERROR(
@@ -468,15 +476,15 @@ void geev_getError(const rocblas_handle handle,
     }
 }
 
-template <typename T, typename I, typename Td, typename Id, typename Th>
+template <bool STRIDED, typename T, typename I, typename Td, typename Wd, typename Id, typename Th>
 void geev_getPerfData(const rocblas_handle handle,
                       const rocblas_evect jobvl,
                       const rocblas_evect jobvr,
                       const I n,
                       Td& dA,
                       const I lda,
-                      Td& dWr,
-                      Td& dWi,
+                      Wd& dWr,
+                      Wd& dWi,
                       Td& dVL,
                       const I ldvl,
                       Td& dVR,
@@ -513,13 +521,21 @@ void geev_getPerfData(const rocblas_handle handle,
 
     geev_initData<true, false, T>(handle, n, dA, lda, bc, hA);
 
+    rocblas_stride stA = rocblas_stride(lda) * n;
+    rocblas_stride stWr = rocblas_stride(n);
+    rocblas_stride stWi = rocblas_stride(n);
+    rocblas_stride stVL
+        = (jobvl == rocblas_evect_original) ? rocblas_stride(ldvl) * n : rocblas_stride(1);
+    rocblas_stride stVR
+        = (jobvr == rocblas_evect_original) ? rocblas_stride(ldvr) * n : rocblas_stride(1);
+
     // cold calls
     for(int iter = 0; iter < 2; iter++)
     {
         geev_initData<false, true, T>(handle, n, dA, lda, bc, hA);
-        CHECK_ROCBLAS_ERROR(rocsolver_geev(handle, jobvl, jobvr, n, dA.data(), lda, dWr.data(),
-                                           dWi.data(), dVL.data(), ldvl, dVR.data(), ldvr,
-                                           dInfo.data()));
+        CHECK_ROCBLAS_ERROR(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, dA.data(), lda, stA,
+                                           dWr.data(), stWr, dWi.data(), stWi, dVL.data(), ldvl,
+                                           stVL, dVR.data(), ldvr, stVR, dInfo.data(), bc));
     }
 
     // gpu-lapack performance
@@ -541,14 +557,15 @@ void geev_getPerfData(const rocblas_handle handle,
     {
         geev_initData<false, true, T>(handle, n, dA, lda, bc, hA);
         timer.start(stream);
-        rocsolver_geev(handle, jobvl, jobvr, n, dA.data(), lda, dWr.data(), dWi.data(), dVL.data(),
-                       ldvl, dVR.data(), ldvr, dInfo.data());
+        rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, dA.data(), lda, stA, dWr.data(), stWr,
+                       dWi.data(), stWi, dVL.data(), ldvl, stVL, dVR.data(), ldvr, stVR,
+                       dInfo.data(), bc);
         timer.end(stream);
     }
     *gpu_time_used = timer.get_combined();
 }
 
-template <typename T, typename I = rocblas_int>
+template <bool BATCHED, bool STRIDED, typename T, typename I = rocblas_int>
 void testing_geev(Arguments& argus)
 {
     using S = decltype(std::real(T{}));
@@ -566,8 +583,14 @@ void testing_geev(Arguments& argus)
     I ldvl = wantvl ? std::max(I(1), n) : I(1);
     I ldvr = wantvr ? std::max(I(1), n) : I(1);
 
-    rocblas_int bc = 1; // non-batched prototype
+    rocblas_int bc = argus.batch_count;
     rocblas_int hot_calls = argus.iters;
+
+    rocblas_stride stA = rocblas_stride(lda) * n;
+    rocblas_stride stWr = rocblas_stride(n);
+    rocblas_stride stWi = rocblas_stride(n);
+    rocblas_stride stVL = wantvl ? rocblas_stride(ldvl) * n : rocblas_stride(1);
+    rocblas_stride stVR = wantvr ? rocblas_stride(ldvr) * n : rocblas_stride(1);
 
 // check feature flag
 #ifndef ROCSOLVER_ENABLE_GEEV
@@ -592,13 +615,21 @@ void testing_geev(Arguments& argus)
 #endif
 
     // check invalid sizes
-    bool invalid_size = (n < 0 || lda < n);
+    bool invalid_size = (n < 0 || lda < n || bc < 0);
     if(invalid_size)
     {
-        EXPECT_ROCBLAS_STATUS(rocsolver_geev(handle, jobvl, jobvr, n, (T*)nullptr, lda, (T*)nullptr,
-                                             (T*)nullptr, (T*)nullptr, ldvl, (T*)nullptr, ldvr,
-                                             (I*)nullptr),
-                              rocblas_status_invalid_size);
+        if(BATCHED)
+            EXPECT_ROCBLAS_STATUS(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n,
+                                                 (T* const*)nullptr, lda, stA, (T*)nullptr, stWr,
+                                                 (T*)nullptr, stWi, (T* const*)nullptr, ldvl, stVL,
+                                                 (T* const*)nullptr, ldvr, stVR, (I*)nullptr, bc),
+                                  rocblas_status_invalid_size);
+        else
+            EXPECT_ROCBLAS_STATUS(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, (T*)nullptr, lda,
+                                                 stA, (T*)nullptr, stWr, (T*)nullptr, stWi,
+                                                 (T*)nullptr, ldvl, stVL, (T*)nullptr, ldvr, stVR,
+                                                 (I*)nullptr, bc),
+                                  rocblas_status_invalid_size);
 
         if(argus.timing)
             rocsolver_bench_inform(inform_invalid_size);
@@ -610,9 +641,15 @@ void testing_geev(Arguments& argus)
     if(argus.mem_query)
     {
         CHECK_ROCBLAS_ERROR(rocblas_start_device_memory_size_query(handle));
-        CHECK_ALLOC_QUERY(rocsolver_geev(handle, jobvl, jobvr, n, (T*)nullptr, lda, (T*)nullptr,
-                                         (T*)nullptr, (T*)nullptr, ldvl, (T*)nullptr, ldvr,
-                                         (I*)nullptr));
+        if(BATCHED)
+            CHECK_ALLOC_QUERY(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, (T* const*)nullptr,
+                                             lda, stA, (T*)nullptr, stWr, (T*)nullptr, stWi,
+                                             (T* const*)nullptr, ldvl, stVL, (T* const*)nullptr,
+                                             ldvr, stVR, (I*)nullptr, bc));
+        else
+            CHECK_ALLOC_QUERY(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, (T*)nullptr, lda,
+                                             stA, (T*)nullptr, stWr, (T*)nullptr, stWi, (T*)nullptr,
+                                             ldvl, stVL, (T*)nullptr, ldvr, stVR, (I*)nullptr, bc));
         size_t size;
         CHECK_ROCBLAS_ERROR(rocblas_stop_device_memory_size_query(handle, &size));
         rocsolver_bench_inform(inform_mem_query, size);
@@ -627,51 +664,100 @@ void testing_geev(Arguments& argus)
 
     double max_errors[5] = {0, 0, 0, 0, 0}, gpu_time_used = 0, cpu_time_used = 0;
 
-    // memory allocations
-    host_strided_batch_vector<T> hA(size_A, 1, size_A, bc);
+    // shared host allocations (eigenvalues, info -- always strided)
     host_strided_batch_vector<T> hWr(size_W, 1, size_W, bc);
     host_strided_batch_vector<T> hWi(size_W, 1, size_W, bc);
-    host_strided_batch_vector<T> hVL(size_VL, 1, size_VL, bc);
-    host_strided_batch_vector<T> hVR(size_VR, 1, size_VR, bc);
     host_strided_batch_vector<I> hInfo(1, 1, 1, bc);
     host_strided_batch_vector<I> hInfoRes(1, 1, 1, bc);
 
-    device_strided_batch_vector<T> dA(size_A, 1, size_A, bc);
-    device_strided_batch_vector<T> dWr(size_W, 1, size_W, bc);
-    device_strided_batch_vector<T> dWi(size_W, 1, size_W, bc);
-    device_strided_batch_vector<T> dVL(size_VL, 1, size_VL, bc);
-    device_strided_batch_vector<T> dVR(size_VR, 1, size_VR, bc);
+    // device allocations (eigenvalues, info -- always strided)
+    device_strided_batch_vector<T> dWr(size_W, 1, stWr, bc);
+    device_strided_batch_vector<T> dWi(size_W, 1, stWi, bc);
     device_strided_batch_vector<I> dInfo(1, 1, 1, bc);
 
-    if(size_A)
-        CHECK_HIP_ERROR(dA.memcheck());
     CHECK_HIP_ERROR(dWr.memcheck());
     CHECK_HIP_ERROR(dInfo.memcheck());
 
-    // check quick return
-    if(n == 0)
+    if(BATCHED)
     {
-        EXPECT_ROCBLAS_STATUS(rocsolver_geev(handle, jobvl, jobvr, n, dA.data(), lda, dWr.data(),
-                                             dWi.data(), dVL.data(), ldvl, dVR.data(), ldvr,
-                                             dInfo.data()),
-                              rocblas_status_success);
+        // host and device allocations for A, VL, VR as batch pointers
+        host_batch_vector<T> hA(size_A, 1, bc);
+        host_batch_vector<T> hVL(size_VL, 1, bc);
+        host_batch_vector<T> hVR(size_VR, 1, bc);
+        device_batch_vector<T> dA(size_A, 1, bc);
+        device_batch_vector<T> dVL(size_VL, 1, bc);
+        device_batch_vector<T> dVR(size_VR, 1, bc);
+        if(size_A)
+            CHECK_HIP_ERROR(dA.memcheck());
 
-        if(argus.timing)
-            rocsolver_bench_inform(inform_quick_return);
+        // check quick return
+        if(n == 0 || bc == 0)
+        {
+            EXPECT_ROCBLAS_STATUS(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, dA.data(), lda,
+                                                 stA, dWr.data(), stWr, dWi.data(), stWi,
+                                                 dVL.data(), ldvl, stVL, dVR.data(), ldvr, stVR,
+                                                 dInfo.data(), bc),
+                                  rocblas_status_success);
 
-        return;
+            if(argus.timing)
+                rocsolver_bench_inform(inform_quick_return);
+
+            return;
+        }
+
+        // check computations
+        if(argus.unit_check || argus.norm_check)
+            geev_getError<STRIDED, T, I>(handle, jobvl, jobvr, n, dA, lda, dWr, dWi, dVL, ldvl, dVR,
+                                         ldvr, dInfo, bc, hA, hWr, hWi, hVL, hVR, hInfo, hInfoRes,
+                                         max_errors);
+
+        // collect performance data
+        if(argus.timing && hot_calls > 0)
+            geev_getPerfData<STRIDED, T, I>(handle, jobvl, jobvr, n, dA, lda, dWr, dWi, dVL, ldvl,
+                                            dVR, ldvr, dInfo, bc, hA, &gpu_time_used,
+                                            &cpu_time_used, hot_calls, argus.profile,
+                                            argus.profile_kernels, argus.perf);
     }
+    else
+    {
+        // host and device allocations for A, VL, VR as strided arrays
+        host_strided_batch_vector<T> hA(size_A, 1, stA, bc);
+        host_strided_batch_vector<T> hVL(size_VL, 1, stVL, bc);
+        host_strided_batch_vector<T> hVR(size_VR, 1, stVR, bc);
+        device_strided_batch_vector<T> dA(size_A, 1, stA, bc);
+        device_strided_batch_vector<T> dVL(size_VL, 1, stVL, bc);
+        device_strided_batch_vector<T> dVR(size_VR, 1, stVR, bc);
+        if(size_A)
+            CHECK_HIP_ERROR(dA.memcheck());
 
-    // check computations
-    if(argus.unit_check || argus.norm_check)
-        geev_getError<T, I>(handle, jobvl, jobvr, n, dA, lda, dWr, dWi, dVL, ldvl, dVR, ldvr, dInfo,
-                            bc, hA, hWr, hWi, hVL, hVR, hInfo, hInfoRes, max_errors);
+        // check quick return
+        if(n == 0 || bc == 0)
+        {
+            EXPECT_ROCBLAS_STATUS(rocsolver_geev(STRIDED, handle, jobvl, jobvr, n, dA.data(), lda,
+                                                 stA, dWr.data(), stWr, dWi.data(), stWi,
+                                                 dVL.data(), ldvl, stVL, dVR.data(), ldvr, stVR,
+                                                 dInfo.data(), bc),
+                                  rocblas_status_success);
 
-    // collect performance data
-    if(argus.timing && hot_calls > 0)
-        geev_getPerfData<T, I>(handle, jobvl, jobvr, n, dA, lda, dWr, dWi, dVL, ldvl, dVR, ldvr,
-                               dInfo, bc, hA, &gpu_time_used, &cpu_time_used, hot_calls,
-                               argus.profile, argus.profile_kernels, argus.perf);
+            if(argus.timing)
+                rocsolver_bench_inform(inform_quick_return);
+
+            return;
+        }
+
+        // check computations
+        if(argus.unit_check || argus.norm_check)
+            geev_getError<STRIDED, T, I>(handle, jobvl, jobvr, n, dA, lda, dWr, dWi, dVL, ldvl, dVR,
+                                         ldvr, dInfo, bc, hA, hWr, hWi, hVL, hVR, hInfo, hInfoRes,
+                                         max_errors);
+
+        // collect performance data
+        if(argus.timing && hot_calls > 0)
+            geev_getPerfData<STRIDED, T, I>(handle, jobvl, jobvr, n, dA, lda, dWr, dWi, dVL, ldvl,
+                                            dVR, ldvr, dInfo, bc, hA, &gpu_time_used,
+                                            &cpu_time_used, hot_calls, argus.profile,
+                                            argus.profile_kernels, argus.perf);
+    }
 
     // validate results for rocsolver-test
     if(argus.unit_check)
@@ -726,8 +812,14 @@ void testing_geev(Arguments& argus)
     argus.validate_consumed();
 }
 
-#define EXTERN_TESTING_GEEV(...) extern template void testing_geev<__VA_ARGS__>(Arguments&);
-#define EXTERN_TESTING_GEEV_BAD_ARG(...) extern template void testing_geev_bad_arg<__VA_ARGS__>();
+#define EXTERN_TESTING_GEEV(...)                                              \
+    extern template void testing_geev<false, false, __VA_ARGS__>(Arguments&); \
+    extern template void testing_geev<false, true, __VA_ARGS__>(Arguments&);  \
+    extern template void testing_geev<true, false, __VA_ARGS__>(Arguments&);
+#define EXTERN_TESTING_GEEV_BAD_ARG(...)                                    \
+    extern template void testing_geev_bad_arg<false, false, __VA_ARGS__>(); \
+    extern template void testing_geev_bad_arg<false, true, __VA_ARGS__>();  \
+    extern template void testing_geev_bad_arg<true, false, __VA_ARGS__>();
 
 INSTANTIATE(EXTERN_TESTING_GEEV, FOREACH_SCALAR_TYPE, FOREACH_INT_TYPE, APPLY_STAMP)
 INSTANTIATE(EXTERN_TESTING_GEEV_BAD_ARG, FOREACH_SCALAR_TYPE, FOREACH_INT_TYPE, APPLY_STAMP)
