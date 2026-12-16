@@ -37,6 +37,7 @@
 #include "rocblas.hpp"
 #include "roclapack_gehd2.hpp"
 #include "rocsolver/rocsolver.h"
+#include "rocsolver_workspace_helper.hpp"
 
 ROCSOLVER_BEGIN_NAMESPACE
 
@@ -110,50 +111,30 @@ void rocsolver_gehrd_getMemorySize(const I n,
                                    const I ilo,
                                    const I ihi,
                                    const I batch_count,
-                                   size_t* size_scalars,
-                                   size_t* size_work_workArr,
-                                   size_t* size_norms_tmptr,
-                                   size_t* size_diag_beta,
-                                   size_t* size_F,
-                                   size_t* size_work_vec,
-                                   size_t* size_Y)
+                                   rocsolver_workspace_helper* work_helper)
 {
     // if quick return no workspace needed
     if(n == 0 || batch_count == 0)
-    {
-        *size_scalars = 0;
-        *size_work_workArr = 0;
-        *size_norms_tmptr = 0;
-        *size_diag_beta = 0;
-        *size_F = 0;
-        *size_work_vec = 0;
-        *size_Y = 0;
         return;
-    }
 
     const I nb = GEHRD_BLOCKSIZE;
     const I dim = ihi - ilo;
 
-    // workspace from gehd2 (unblocked fallback)
-    size_t w_d2, n_d2, d_d2;
-    rocsolver_gehd2_getMemorySize<BATCHED, T>(n, ilo, ihi, batch_count, size_scalars, &w_d2, &n_d2,
-                                              &d_d2);
-
     if(dim <= GEHRD_GEHD2_SWITCHSIZE)
     {
-        // only unblocked path
-        *size_work_workArr = w_d2;
-        *size_norms_tmptr = n_d2;
-        *size_diag_beta = d_d2;
-        *size_F = 0;
-        *size_work_vec = 0;
-        *size_Y = 0;
+        rocsolver_gehd2_getMemorySize<BATCHED, T>(n, ilo, ihi, batch_count, work_helper);
         return;
     }
 
+    work_helper->set_nested_capacity(2);
+
+    // workspace from gehd2 (tail unblocked fallback)
+    rocsolver_workspace_helper* gehd2_work = work_helper->add_nested("gehd2");
+    rocsolver_gehd2_getMemorySize<BATCHED, T>(n, ilo, ihi, batch_count, gehd2_work);
+
     // workspace from lahr2 (panel reduction)
-    size_t w_lh, n_lh, wv_lh, b_lh;
-    rocsolver_lahr2_getMemorySize<BATCHED, T>(n, ilo, nb, batch_count, &w_lh, &n_lh, &wv_lh, &b_lh);
+    rocsolver_workspace_helper* lahr2_work = work_helper->add_nested("lahr2");
+    rocsolver_lahr2_getMemorySize<BATCHED, T>(n, ilo, nb, batch_count, lahr2_work);
 
     // workspace from larfb (left application to trailing submatrix)
     // first block: m = ihi-i-1, n_cols = n-i-ib (i = ilo-1, ib = nb)
@@ -161,23 +142,16 @@ void rocsolver_gehrd_getMemorySize(const I n,
     rocsolver_larfb_getMemorySize<BATCHED, T>(rocblas_side_left, dim, n - ilo - nb + 1, nb,
                                               batch_count, &tmptr_lb, &wArr_lb);
 
-    // work_workArr is shared among gehd2, lahr2 work_workArr and larfb workArr
-    *size_work_workArr = std::max({w_d2, w_lh, wArr_lb});
-
-    // norms_tmptr: gehd2 Abyx_norms, lahr2 norms, larfb tmptr
-    *size_norms_tmptr = std::max({n_d2, n_lh, tmptr_lb});
-
-    // diag_beta: gehd2 diag, lahr2 beta, and buffer for set/restore_diag
-    *size_diag_beta = std::max({d_d2, b_lh, sizeof(T) * batch_count});
-
     // F: nb x nb upper-triangular block reflector factor per batch (lahr2 output)
-    *size_F = sizeof(T) * nb * nb * batch_count;
-
-    // work_vec: lahr2 work_vec
-    *size_work_vec = wv_lh;
-
     // Y: ihi x nb workspace per batch (Y = A*V*T output from lahr2)
-    *size_Y = sizeof(T) * ihi * nb * batch_count;
+    // Both are persistent across loop iterations -- exclusive.
+    // work_workArr, norms_tmptr, diag_beta are used only during subroutine calls -- shared
+    // (overlapped with nested lahr2/gehd2 helpers).
+    work_helper->assign_sizes(
+        {{"F", sizeof(T) * nb * nb * batch_count}, {"Y", sizeof(T) * ihi * nb * batch_count}},
+        {{"work_workArr", wArr_lb},
+         {"norms_tmptr", tmptr_lb},
+         {"diag_beta", sizeof(T) * size_t(batch_count)}});
 }
 
 template <typename T, typename I, typename U>
@@ -205,13 +179,7 @@ rocblas_status rocsolver_gehrd_template(rocblas_handle handle,
                                         T* tau,
                                         const rocblas_stride strideP,
                                         const I batch_count,
-                                        T* scalars,
-                                        void* work_workArr,
-                                        T* norms_tmptr,
-                                        void* diag_beta,
-                                        T* F,
-                                        T* work_vec,
-                                        T* Y)
+                                        rocsolver_workspace_helper* work_helper)
 {
     ROCSOLVER_ENTER("gehrd", "n:", n, "ilo:", ilo, "ihi:", ihi, "shiftA:", shiftA, "lda:", lda,
                     "bc:", batch_count);
@@ -226,8 +194,16 @@ rocblas_status rocsolver_gehrd_template(rocblas_handle handle,
     // if the active submatrix is small, use the unblocked algorithm directly
     if(dim <= GEHRD_GEHD2_SWITCHSIZE)
         return rocsolver_gehd2_template<BATCHED, STRIDED, T>(
-            handle, n, ilo, ihi, A, shiftA, lda, strideA, tau, strideP, batch_count, scalars,
-            work_workArr, norms_tmptr, diag_beta);
+            handle, n, ilo, ihi, A, shiftA, lda, strideA, tau, strideP, batch_count, work_helper);
+
+    rocsolver_workspace_helper* gehd2_work = work_helper->get_nested("gehd2");
+    rocsolver_workspace_helper* lahr2_work = work_helper->get_nested("lahr2");
+
+    T* F = work_helper->at<T>("F");
+    T* Y = work_helper->at<T>("Y");
+    void* work_workArr = work_helper->at<T>("work_workArr");
+    T* norms_tmptr = work_helper->at<T>("norms_tmptr");
+    void* diag_beta = work_helper->at<T>("diag_beta");
 
     hipStream_t stream;
     rocblas_get_stream(handle, &stream);
@@ -253,7 +229,7 @@ rocblas_status rocsolver_gehrd_template(rocblas_handle handle,
         // Reduce columns i:i+ib-1 to Hessenberg form and generate matrix Y = A * V * T
         rocsolver_lahr2_template<T>(handle, ihi, i + 1, ib, A, shiftA + idx2D(0, i, lda), lda,
                                     strideA, tau + i, strideP, F, ldf, strideF, Y, 0, ldy, strideY,
-                                    batch_count, work_workArr, norms_tmptr, work_vec, (T*)diag_beta);
+                                    batch_count, lahr2_work);
 
         // Apply H from right to A(0:ihi-1, i+ib:ihi-1):  A -= Y * V^H (V = A(i+ib:ihi, i:i+ib-1))
         // Temporarily set A(i+ib, i+ib-1) = 1 (unit lower triangular V convention).
@@ -298,9 +274,8 @@ rocblas_status rocsolver_gehrd_template(rocblas_handle handle,
 
     // reduce the remaining columns with the unblocked algorithm
     if(i < ihi - 1)
-        rocsolver_gehd2_template<BATCHED, STRIDED, T>(handle, n, i + 1, ihi, A, shiftA, lda,
-                                                      strideA, tau, strideP, batch_count, scalars,
-                                                      work_workArr, norms_tmptr, diag_beta);
+        rocsolver_gehd2_template<BATCHED, STRIDED, T>(handle, n, i + 1, ihi, A, shiftA, lda, strideA,
+                                                      tau, strideP, batch_count, gehd2_work);
 
     return rocblas_status_success;
 }

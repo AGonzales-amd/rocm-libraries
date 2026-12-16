@@ -37,6 +37,7 @@
 #include "auxiliary/rocauxiliary_larfg.hpp"
 #include "rocblas.hpp"
 #include "rocsolver/rocsolver.h"
+#include "rocsolver_workspace_helper.hpp"
 
 ROCSOLVER_BEGIN_NAMESPACE
 
@@ -45,38 +46,27 @@ void rocsolver_gehd2_getMemorySize(const I n,
                                    const I ilo,
                                    const I ihi,
                                    const I batch_count,
-                                   size_t* size_scalars,
-                                   size_t* size_work_workArr,
-                                   size_t* size_Abyx_norms,
-                                   size_t* size_diag)
+                                   rocsolver_workspace_helper* work_helper)
 {
     using S = decltype(std::real(T{}));
 
     // if quick return no workspace needed
     if(n == 0 || batch_count == 0)
-    {
-        *size_scalars = 0;
-        *size_work_workArr = 0;
-        *size_Abyx_norms = 0;
-        *size_diag = 0;
         return;
-    }
 
     const I dim = ihi - ilo;
 
-    // size of Abyx_norms is maximum of what is needed by larf and larfg
-    // size_work_workArr is maximum of re-usable work space and array of pointers to workspace
-    size_t abyx_lf1, abyx_lf2, n_lg, wa_lf1, wa_lf2, w_lg;
-    rocsolver_larf_getMemorySize<BATCHED, T>(rocblas_side_right, ihi, dim, batch_count,
-                                             size_scalars, &abyx_lf1, &wa_lf1);
+    size_t s_scalars, abyx_lf1, abyx_lf2, n_lg, wa_lf1, wa_lf2, w_lg;
+    rocsolver_larf_getMemorySize<BATCHED, T>(rocblas_side_right, ihi, dim, batch_count, &s_scalars,
+                                             &abyx_lf1, &wa_lf1);
     rocsolver_larf_getMemorySize<BATCHED, T>(rocblas_side_left, dim, n - ilo, batch_count,
-                                             size_scalars, &abyx_lf2, &wa_lf2);
+                                             &s_scalars, &abyx_lf2, &wa_lf2);
     rocsolver_larfg_getMemorySize<T>(dim, batch_count, &w_lg, &n_lg);
-    *size_work_workArr = std::max({wa_lf1, wa_lf2, w_lg});
-    *size_Abyx_norms = std::max({abyx_lf1, abyx_lf2, n_lg});
 
-    // size of array to store temporary diagonal values
-    *size_diag = sizeof(S) * dim * batch_count;
+    work_helper->add_scalars<T>();
+    work_helper->assign_sizes({{"work_workArr", std::max({wa_lf1, wa_lf2, w_lg})},
+                               {"norms", std::max({abyx_lf1, abyx_lf2, n_lg})},
+                               {"diag", sizeof(S) * dim * batch_count}});
 }
 
 template <typename T, typename I, typename U>
@@ -121,10 +111,7 @@ rocblas_status rocsolver_gehd2_template(rocblas_handle handle,
                                         T* tau,
                                         const rocblas_stride strideP,
                                         const I batch_count,
-                                        T* scalars,
-                                        void* work_workArr,
-                                        T* Abyx_norms,
-                                        void* diag)
+                                        rocsolver_workspace_helper* work_helper)
 {
     ROCSOLVER_ENTER("gehd2", "n:", n, "ilo:", ilo, "ihi:", ihi, "shiftA:", shiftA, "lda:", lda,
                     "bc:", batch_count);
@@ -133,6 +120,11 @@ rocblas_status rocsolver_gehd2_template(rocblas_handle handle,
     // quick return
     if(n == 0 || batch_count == 0)
         return rocblas_status_success;
+
+    T* scalars = work_helper->get_scalars<T>();
+    void* work_workArr = work_helper->at<T>("work_workArr");
+    T* Abyx_norms = work_helper->at<T>("norms");
+    void* diag = work_helper->at<T>("diag");
 
     hipStream_t stream;
     rocblas_get_stream(handle, &stream);

@@ -58,39 +58,23 @@ try
     rocblas_stride shiftA = 0;
 
     // memory workspace sizes:
-    // size for constants in rocblas calls
-    size_t size_scalars;
-    // size of arrays of pointers (for batched cases) and re-usable workspace
-    size_t size_work_workArr;
-    // extra requirements for calling LARF and LARFG
-    size_t size_Abyx_norms;
-    // size of temporary array to store diagonal elements
-    size_t size_diag;
-    rocsolver_gehd2_getMemorySize<false, T>(n, ilo, ihi, batch_count, &size_scalars,
-                                            &size_work_workArr, &size_Abyx_norms, &size_diag);
+    rocsolver_workspace_helper work_helper;
+    rocsolver_gehd2_getMemorySize<false, T>(n, ilo, ihi, batch_count, &work_helper);
 
     if(rocblas_is_device_memory_size_query(handle))
-        return rocblas_set_optimal_device_memory_size(handle, size_scalars, size_work_workArr,
-                                                      size_Abyx_norms, size_diag);
+        return rocblas_set_optimal_device_memory_size(handle, work_helper.get_total_size<T>());
 
     // memory workspace allocation
-    void *scalars, *work_workArr, *Abyx_norms, *diag;
-    rocblas_device_malloc mem(handle, size_scalars, size_work_workArr, size_Abyx_norms, size_diag);
+    rocblas_device_malloc mem(handle, work_helper.get_total_size<T>());
 
     if(!mem)
         return rocblas_status_memory_error;
 
-    scalars = mem[0];
-    work_workArr = mem[1];
-    Abyx_norms = mem[2];
-    diag = mem[3];
-    if(size_scalars > 0)
-        init_scalars(handle, (T*)scalars);
+    ROCBLAS_CHECK(work_helper.assign_buffer<T>(handle, mem[0]));
 
     // execution
     return rocsolver_gehd2_template<false, true, T>(handle, n, ilo, ihi, A, shiftA, lda, strideA,
-                                                    tau, strideP, batch_count, (T*)scalars,
-                                                    work_workArr, (T*)Abyx_norms, (T*)diag);
+                                                    tau, strideP, batch_count, &work_helper);
 }
 catch(...)
 {
@@ -184,15 +168,15 @@ rocblas_status rocsolver_zgehd2_strided_batched(rocblas_handle handle,
 }
 
 ROCSOLVER_EXPORT rocblas_status rocsolver_sgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                float* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                float* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count)
+                                                                    const int64_t n,
+                                                                    const int64_t ilo,
+                                                                    const int64_t ihi,
+                                                                    float* A,
+                                                                    const int64_t lda,
+                                                                    const rocblas_stride strideA,
+                                                                    float* tau,
+                                                                    const rocblas_stride strideP,
+                                                                    const int64_t batch_count)
 {
 #if defined(ROCSOLVER_ENABLE_HESSENBERG) && defined(HAVE_ROCBLAS_64)
     return rocsolver::rocsolver_gehd2_strided_batched_impl<float>(
@@ -203,15 +187,15 @@ ROCSOLVER_EXPORT rocblas_status rocsolver_sgehd2_strided_batched_64(rocblas_hand
 }
 
 ROCSOLVER_EXPORT rocblas_status rocsolver_dgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                double* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                double* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count)
+                                                                    const int64_t n,
+                                                                    const int64_t ilo,
+                                                                    const int64_t ihi,
+                                                                    double* A,
+                                                                    const int64_t lda,
+                                                                    const rocblas_stride strideA,
+                                                                    double* tau,
+                                                                    const rocblas_stride strideP,
+                                                                    const int64_t batch_count)
 {
 #if defined(ROCSOLVER_ENABLE_HESSENBERG) && defined(HAVE_ROCBLAS_64)
     return rocsolver::rocsolver_gehd2_strided_batched_impl<double>(
@@ -222,15 +206,15 @@ ROCSOLVER_EXPORT rocblas_status rocsolver_dgehd2_strided_batched_64(rocblas_hand
 }
 
 ROCSOLVER_EXPORT rocblas_status rocsolver_cgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                rocblas_float_complex* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                rocblas_float_complex* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count)
+                                                                    const int64_t n,
+                                                                    const int64_t ilo,
+                                                                    const int64_t ihi,
+                                                                    rocblas_float_complex* A,
+                                                                    const int64_t lda,
+                                                                    const rocblas_stride strideA,
+                                                                    rocblas_float_complex* tau,
+                                                                    const rocblas_stride strideP,
+                                                                    const int64_t batch_count)
 {
 #if defined(ROCSOLVER_ENABLE_HESSENBERG) && defined(HAVE_ROCBLAS_64)
     return rocsolver::rocsolver_gehd2_strided_batched_impl<rocblas_float_complex>(
@@ -241,15 +225,15 @@ ROCSOLVER_EXPORT rocblas_status rocsolver_cgehd2_strided_batched_64(rocblas_hand
 }
 
 ROCSOLVER_EXPORT rocblas_status rocsolver_zgehd2_strided_batched_64(rocblas_handle handle,
-                                                const int64_t n,
-                                                const int64_t ilo,
-                                                const int64_t ihi,
-                                                rocblas_double_complex* A,
-                                                const int64_t lda,
-                                                const rocblas_stride strideA,
-                                                rocblas_double_complex* tau,
-                                                const rocblas_stride strideP,
-                                                const int64_t batch_count)
+                                                                    const int64_t n,
+                                                                    const int64_t ilo,
+                                                                    const int64_t ihi,
+                                                                    rocblas_double_complex* A,
+                                                                    const int64_t lda,
+                                                                    const rocblas_stride strideA,
+                                                                    rocblas_double_complex* tau,
+                                                                    const rocblas_stride strideP,
+                                                                    const int64_t batch_count)
 {
 #if defined(ROCSOLVER_ENABLE_HESSENBERG) && defined(HAVE_ROCBLAS_64)
     return rocsolver::rocsolver_gehd2_strided_batched_impl<rocblas_double_complex>(

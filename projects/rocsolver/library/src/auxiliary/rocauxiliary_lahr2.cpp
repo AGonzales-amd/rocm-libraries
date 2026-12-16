@@ -74,37 +74,24 @@ try
     I batch_count = 1;
 
     // memory workspace sizes:
-    // size of arrays of pointers (for batched cases) and re-usable workspace
-    size_t size_work_workArr;
-    // extra requirements for calling LARFG
-    size_t size_norms;
-    // dedicated w vector buffer for update step (separate from F to avoid aliasing)
-    size_t size_work_vec;
-    // one scalar beta per batch instance
-    size_t size_beta;
-    rocsolver_lahr2_getMemorySize<false, T>(n, k, nb, batch_count, &size_work_workArr, &size_norms,
-                                            &size_work_vec, &size_beta);
+    rocsolver_workspace_helper work_helper;
+    rocsolver_lahr2_getMemorySize<false, T>(n, k, nb, batch_count, &work_helper);
 
     if(rocblas_is_device_memory_size_query(handle))
-        return rocblas_set_optimal_device_memory_size(handle, size_work_workArr, size_norms,
-                                                      size_work_vec, size_beta);
+        return rocblas_set_optimal_device_memory_size(handle, work_helper.get_total_size<T>());
 
     // memory workspace allocation
-    void *work_workArr, *norms, *work_vec, *beta;
-    rocblas_device_malloc mem(handle, size_work_workArr, size_norms, size_work_vec, size_beta);
+    rocblas_device_malloc mem(handle, work_helper.get_total_size<T>());
 
     if(!mem)
         return rocblas_status_memory_error;
 
-    work_workArr = mem[0];
-    norms = mem[1];
-    work_vec = mem[2];
-    beta = mem[3];
+    ROCBLAS_CHECK(work_helper.assign_buffer<T>(handle, mem[0]));
 
     // execution
     return rocsolver_lahr2_template<T>(handle, n, k, nb, A, shiftA, lda, strideA, tau, strideT, F,
                                        ldf, strideF, Y, shiftY, ldy, strideY, batch_count,
-                                       work_workArr, (T*)norms, (T*)work_vec, (T*)beta);
+                                       &work_helper);
 }
 catch(...)
 {

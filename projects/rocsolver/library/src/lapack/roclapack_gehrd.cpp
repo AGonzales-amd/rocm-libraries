@@ -66,44 +66,23 @@ try
     I batch_count = 1;
 
     // memory workspace sizes
-    size_t size_scalars;
-    size_t size_work_workArr;
-    size_t size_norms_tmptr;
-    size_t size_diag_beta;
-    size_t size_F;
-    size_t size_work_vec;
-    size_t size_Y;
-    rocsolver_gehrd_getMemorySize<false, T>(n, ilo, ihi, batch_count, &size_scalars,
-                                            &size_work_workArr, &size_norms_tmptr, &size_diag_beta,
-                                            &size_F, &size_work_vec, &size_Y);
+    rocsolver_workspace_helper work_helper;
+    rocsolver_gehrd_getMemorySize<false, T>(n, ilo, ihi, batch_count, &work_helper);
 
     if(rocblas_is_device_memory_size_query(handle))
-        return rocblas_set_optimal_device_memory_size(handle, size_scalars, size_work_workArr,
-                                                      size_norms_tmptr, size_diag_beta, size_F,
-                                                      size_work_vec, size_Y);
+        return rocblas_set_optimal_device_memory_size(handle, work_helper.get_total_size<T>());
 
     // memory workspace allocation
-    void *scalars, *work_workArr, *norms_tmptr, *diag_beta, *F, *work_vec, *Y;
-    rocblas_device_malloc mem(handle, size_scalars, size_work_workArr, size_norms_tmptr,
-                              size_diag_beta, size_F, size_work_vec, size_Y);
+    rocblas_device_malloc mem(handle, work_helper.get_total_size<T>());
 
     if(!mem)
         return rocblas_status_memory_error;
 
-    scalars = mem[0];
-    work_workArr = mem[1];
-    norms_tmptr = mem[2];
-    diag_beta = mem[3];
-    F = mem[4];
-    work_vec = mem[5];
-    Y = mem[6];
-    if(size_scalars > 0)
-        init_scalars(handle, (T*)scalars);
+    ROCBLAS_CHECK(work_helper.assign_buffer<T>(handle, mem[0]));
 
     // execution
-    return rocsolver_gehrd_template<false, false, T>(
-        handle, n, ilo, ihi, A, shiftA, lda, strideA, tau, strideP, batch_count, (T*)scalars,
-        work_workArr, (T*)norms_tmptr, diag_beta, (T*)F, (T*)work_vec, (T*)Y);
+    return rocsolver_gehrd_template<false, false, T>(handle, n, ilo, ihi, A, shiftA, lda, strideA,
+                                                     tau, strideP, batch_count, &work_helper);
 }
 catch(...)
 {
