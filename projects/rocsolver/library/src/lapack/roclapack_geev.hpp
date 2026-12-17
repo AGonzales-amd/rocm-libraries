@@ -702,7 +702,6 @@ void rocsolver_geev_getMemorySize(const rocblas_evect jobvl,
 {
     const bool wantvec = (jobvl == rocblas_evect_original) || (jobvr == rocblas_evect_original);
 
-    work_helper->add_scalars<T>();
     work_helper->set_nested_capacity(2);
     rocsolver_workspace_helper* gehrd_h = work_helper->add_nested("gehrd");
     rocsolver_workspace_helper* orghr_h = work_helper->add_nested("orghr");
@@ -710,15 +709,8 @@ void rocsolver_geev_getMemorySize(const rocblas_evect jobvl,
     if(n == 0 || batch_count == 0)
         return;
 
-    // Query GEHRD workspace sizes (worst case: ilo=1, ihi=n)
-    size_t unused, s_gw, s_gn, s_gd, s_gF, s_gv, s_gY;
-    rocsolver_gehrd_getMemorySize<BATCHED, T>(n, I(1), n, batch_count, &unused, &s_gw, &s_gn, &s_gd,
-                                              &s_gF, &s_gv, &s_gY);
-
-    // Query ORGHR workspace sizes (worst case: ilo=1, ihi=n)
-    size_t s_ow, s_oa, s_ot, s_owA;
-    rocsolver_orghr_unghr_getMemorySize<false, T>(n, I(1), n, batch_count, &unused, &s_ow, &s_oa,
-                                                  &s_ot, &s_owA);
+    rocsolver_gehrd_getMemorySize<BATCHED, T>(n, I(1), n, batch_count, gehrd_h);
+    rocsolver_orghr_unghr_getMemorySize<false, T>(n, I(1), n, batch_count, orghr_h);
 
     // tau: one (n-1)-element slice per batch element
     // Z: one n*n matrix per batch element (only when vectors are requested)
@@ -729,11 +721,6 @@ void rocsolver_geev_getMemorySize(const rocblas_evect jobvl,
                          : 0;
 
     work_helper->assign_sizes({{"tau", s_tau}, {"Z", s_Z}});
-
-    // GEHRD and ORGHR workspaces go in separate nested helpers so they overlap in memory
-    gehrd_h->assign_sizes(
-        {{"work", s_gw}, {"norms", s_gn}, {"diag", s_gd}, {"F", s_gF}, {"workvec", s_gv}, {"Y", s_gY}});
-    orghr_h->assign_sizes({{"work", s_ow}, {"abyx", s_oa}, {"trfact", s_ot}, {"workArr", s_owA}});
 }
 
 // ============================================================================
@@ -783,21 +770,10 @@ rocblas_status rocsolver_geev_template(rocblas_handle handle,
         return rocblas_status_success;
 
     // Extract workspace pointers
-    T* scalars = work_helper->get_scalars<T>();
     T* tau_dev = work_helper->at<T>("tau");
     T* Z_dev = work_helper->at<T>("Z");
     rocsolver_workspace_helper* gehrd_h = work_helper->get_nested("gehrd");
-    void* gehrd_work = gehrd_h->at<void>("work");
-    T* gehrd_norms = gehrd_h->at<T>("norms");
-    void* gehrd_diag = gehrd_h->at<void>("diag");
-    T* gehrd_F = gehrd_h->at<T>("F");
-    T* gehrd_workvec = gehrd_h->at<T>("workvec");
-    T* gehrd_Y = gehrd_h->at<T>("Y");
     rocsolver_workspace_helper* orghr_h = work_helper->get_nested("orghr");
-    T* orghr_work = orghr_h->at<T>("work");
-    T* orghr_abyx = orghr_h->at<T>("abyx");
-    T* orghr_trfact = orghr_h->at<T>("trfact");
-    T** orghr_workArr = orghr_h->at<T*>("workArr");
 
     HIP_CHECK(hipStreamSynchronize(stream));
 
@@ -911,8 +887,7 @@ rocblas_status rocsolver_geev_template(rocblas_handle handle,
 
     // ---- GPU GEHRD for all batches ----
     ROCBLAS_CHECK(rocsolver_gehrd_template<BATCHED, STRIDED, T>(
-        handle, n, I(1), n, A, shiftA, lda, strideA, tau_dev, strideTau, batch_count, scalars,
-        gehrd_work, gehrd_norms, gehrd_diag, gehrd_F, gehrd_workvec, gehrd_Y));
+        handle, n, I(1), n, A, shiftA, lda, strideA, tau_dev, strideTau, batch_count, gehrd_h));
     HIP_CHECK(hipStreamSynchronize(stream));
 
     // ---- Loop 2: D2D copy A->Z per batch, then GPU ORGHR for all batches ----
@@ -931,7 +906,7 @@ rocblas_status rocsolver_geev_template(rocblas_handle handle,
 
         ROCBLAS_CHECK(rocsolver_orghr_unghr_template<false, true, T>(
             handle, n, I(1), n, Z_dev, rocblas_stride(0), n, strideZ, tau_dev, strideTau,
-            batch_count, scalars, orghr_work, orghr_abyx, orghr_trfact, orghr_workArr));
+            batch_count, orghr_h));
         HIP_CHECK(hipStreamSynchronize(stream));
     }
 

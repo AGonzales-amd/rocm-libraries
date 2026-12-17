@@ -37,6 +37,7 @@
 #include "lapack_device_functions.hpp"
 #include "rocblas.hpp"
 #include "rocsolver/rocsolver.h"
+#include "rocsolver_workspace_helper.hpp"
 
 ROCSOLVER_BEGIN_NAMESPACE
 
@@ -193,22 +194,13 @@ void rocsolver_lahr2_getMemorySize(const I n,
                                    const I k,
                                    const I nb,
                                    const I batch_count,
-                                   size_t* size_work_workArr,
-                                   size_t* size_norms,
-                                   size_t* size_work_vec,
-                                   size_t* size_beta)
+                                   rocsolver_workspace_helper* work_helper)
 {
     // if quick return no workspace needed
     if(n <= 1 || nb == 0 || batch_count == 0)
-    {
-        *size_work_workArr = 0;
-        *size_norms = 0;
-        *size_work_vec = 0;
-        *size_beta = 0;
         return;
-    }
 
-    size_t s1, s2;
+    size_t s1, s2, s_norms;
 
     // size of array of pointers (batched cases)
     if(BATCHED)
@@ -217,17 +209,22 @@ void rocsolver_lahr2_getMemorySize(const I n,
         s1 = 0;
 
     // extra requirements for calling larfg
-    rocsolver_larfg_getMemorySize<T>(n - k, batch_count, &s2, size_norms);
+    rocsolver_larfg_getMemorySize<T>(n - k, batch_count, &s2, &s_norms);
 
     // work_workArr also used as trmv scratch (length nb per batch)
-    *size_work_workArr = std::max({s1, s2, sizeof(T) * nb * batch_count});
+    size_t s_work_workArr = std::max({s1, s2, sizeof(T) * nb * batch_count});
 
     // separate w vector buffer (length nb per batch) for the update step trmv operations,
     // kept separate from F to avoid rocblas aliasing checks
-    *size_work_vec = sizeof(T) * nb * batch_count;
+    size_t s_work_vec = sizeof(T) * nb * batch_count;
 
     // beta: one scalar per batch instance
-    *size_beta = sizeof(T) * batch_count;
+    size_t s_beta = sizeof(T) * batch_count;
+
+    work_helper->assign_sizes({{"work_workArr", s_work_workArr},
+                               {"norms", s_norms},
+                               {"work_vec", s_work_vec},
+                               {"beta", s_beta}});
 }
 
 template <typename T, typename I, typename U>
@@ -285,10 +282,7 @@ rocblas_status rocsolver_lahr2_template(rocblas_handle handle,
                                         const I ldy,
                                         const rocblas_stride strideY,
                                         const I batch_count,
-                                        void* work_workArr,
-                                        T* norms,
-                                        T* work_vec,
-                                        T* beta)
+                                        rocsolver_workspace_helper* work_helper)
 {
     ROCSOLVER_ENTER("lahr2", "n:", n, "k:", k, "nb:", nb, "shiftA:", shiftA, "lda:", lda,
                     "ldf:", ldf, "shiftY:", shiftY, "ldy:", ldy, "bc:", batch_count);
@@ -297,6 +291,11 @@ rocblas_status rocsolver_lahr2_template(rocblas_handle handle,
     // quick return
     if(n <= 1 || batch_count == 0)
         return rocblas_status_success;
+
+    void* work_workArr = work_helper->at<T>("work_workArr");
+    T* norms = work_helper->at<T>("norms");
+    T* work_vec = work_helper->at<T>("work_vec");
+    T* beta = work_helper->at<T>("beta");
 
     hipStream_t stream;
     rocblas_get_stream(handle, &stream);
