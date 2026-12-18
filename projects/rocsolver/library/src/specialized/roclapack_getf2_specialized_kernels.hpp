@@ -74,8 +74,11 @@ ROCSOLVER_KERNEL void __launch_bounds__(GETF2_SSKER_MAX_M)
         rA[j] = A[myrow + j * lda];
 
         // for each pivot (main loop)
+        // Loop bound is DIM (compile-time constant) so the compiler can fully unroll.
+        // For k>=m all updates are guarded by if(myrow>k) which evaluates to false
+        // since threads are launched with count==m, making extra iterations no-ops.
 #pragma unroll DIM
-    for(I k = 0; k < std::min(m, I(DIM)); ++k)
+    for(I k = 0; k < DIM; ++k)
     {
         // share current column
         common[myrow] = rA[k];
@@ -182,8 +185,11 @@ ROCSOLVER_KERNEL void __launch_bounds__(GETF2_SSKER_MAX_M)
         rA[j] = A[myrow + j * lda];
 
         // for each pivot (main loop)
+        // Loop bound is DIM (compile-time constant) so the compiler can fully unroll.
+        // For k>=m all updates are guarded by if(myrow>k) which evaluates to false
+        // since threads are launched with count==m, making extra iterations no-ops.
 #pragma unroll DIM
-    for(I k = 0; k < std::min(m, I(DIM)); ++k)
+    for(I k = 0; k < DIM; ++k)
     {
         // share pivot row
         if(myrow == k)
